@@ -1,0 +1,3376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Constantinopla Otomana (Século XVI) — Maquete Viva 3D</title>
+  <style>
+    @import url('fonts.css');
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #14110e; font-family: 'Inter', sans-serif; color: #f6efe4;
+      touch-action: none;
+    }
+
+    #canvas-container {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      z-index: 1; touch-action: none;
+    }
+
+    .vignette {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none;
+      background: radial-gradient(circle at center, transparent 62%, rgba(12, 9, 6, 0.48) 100%);
+    }
+
+    /* HUD Superior */
+    .top-bar {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      z-index: 10;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 10px; pointer-events: none; transition: opacity 0.25s ease;
+    }
+
+    .brand-card {
+      pointer-events: auto;
+      background: rgba(24, 18, 13, 0.9);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(218, 178, 106, 0.42);
+      border-radius: 12px;
+      padding: 9px 14px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+    }
+
+    .brand-title {
+      font-family: 'Cinzel', serif;
+      font-size: clamp(14px, 3.2vw, 20px);
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: #f4d493;
+      line-height: 1.12;
+    }
+
+    .brand-sub {
+      font-size: clamp(9.5px, 2vw, 11px);
+      text-transform: uppercase;
+      letter-spacing: 0.13em;
+      color: #d2be9e;
+      margin-top: 3px;
+    }
+
+    .stats-pill {
+      pointer-events: auto;
+      display: flex; gap: 12px; align-items: center;
+      background: rgba(24, 18, 13, 0.9);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(218, 178, 106, 0.42);
+      border-radius: 12px;
+      padding: 8px 13px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+    }
+
+    .stat-item { display: flex; flex-direction: column; align-items: flex-end; }
+    .stat-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: #b8a384; }
+    .stat-value { font-weight: 600; color: #f6e2be; font-size: 11.5px; margin-top: 1px; white-space: nowrap; }
+
+    /* Etiquetas 3D opcionais de marcos */
+    #labels-layer {
+      position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden;
+    }
+    .pin-3d {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: rgba(22, 16, 12, 0.82);
+      border: 1px solid rgba(226, 184, 104, 0.55);
+      color: #f8e5be;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 3px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .pin-3d.visible { opacity: 1; }
+    .pin-3d::after {
+      content: '';
+      position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%);
+      border-width: 4px 4px 0; border-style: solid;
+      border-color: rgba(226, 184, 104, 0.72) transparent transparent transparent;
+    }
+
+    /* Dock Inferior */
+    .bottom-dock {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      z-index: 12; pointer-events: auto;
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(24, 18, 13, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(218, 178, 106, 0.45);
+      border-radius: 14px;
+      padding: 8px 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      max-width: calc(100vw - 20px);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .bottom-dock::-webkit-scrollbar { display: none; }
+
+    .dock-group {
+      display: flex; align-items: center; gap: 5px;
+      padding-right: 9px;
+      border-right: 1px solid rgba(218, 178, 106, 0.24);
+      flex-shrink: 0;
+    }
+    .dock-group:last-child { border-right: none; padding-right: 0; }
+
+    button {
+      background: rgba(255, 241, 214, 0.08);
+      border: 1px solid rgba(218, 178, 106, 0.32);
+      color: #f0e3ce;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 6px 9px;
+      min-height: 32px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    }
+    button:active { transform: scale(0.96); }
+    button:hover { background: rgba(218, 178, 106, 0.22); border-color: rgba(244, 212, 147, 0.65); }
+    button.active {
+      background: #cfa04e;
+      color: #19120c;
+      border-color: #f6dca3;
+      font-weight: 600;
+    }
+
+    .slider-wrap { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #d8c6ab; }
+    input[type="range"] { accent-color: #cfa04e; width: 74px; height: 22px; cursor: pointer; }
+
+    /* Ficha Histórica do Marco Selecionado */
+    .inspector-card {
+      position: fixed;
+      left: 12px;
+      bottom: 72px;
+      z-index: 15; pointer-events: auto;
+      width: min(390px, calc(100vw - 24px));
+      background: rgba(24, 18, 13, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(218, 178, 106, 0.52);
+      border-radius: 13px;
+      padding: 14px 16px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.72);
+      transform: translateY(14px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.24s ease;
+    }
+    .inspector-card.visible { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    .inspector-tag { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.13em; color: #e0b158; font-weight: 600; }
+    .inspector-title { font-family: 'Cinzel', serif; font-size: 16px; font-weight: 700; color: #f8e4be; margin: 4px 0 7px; padding-right: 24px; }
+    .inspector-desc { font-size: 12px; line-height: 1.52; color: #e4d7c3; }
+    .inspector-meta {
+      margin-top: 9px; padding-top: 8px;
+      border-top: 1px solid rgba(218, 178, 106, 0.2);
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10.5px; color: #c7b293;
+    }
+    .inspector-close {
+      position: absolute; top: 8px; right: 8px;
+      background: transparent; border: none; color: #b8a384; font-size: 15px;
+      min-height: 26px; padding: 2px 8px;
+    }
+
+    #btn-restore-hud {
+      position: fixed; bottom: 14px; right: 14px; z-index: 18; pointer-events: auto;
+      display: none; background: rgba(24, 18, 13, 0.94);
+      border: 1px solid rgba(218, 178, 106, 0.52);
+    }
+
+    @media (max-width: 720px) {
+      .hide-mobile { display: none; }
+      .brand-card { padding: 7px 10px; }
+      .stats-pill { padding: 6px 10px; gap: 8px; }
+      .bottom-dock { padding: 6px 9px; gap: 6px; border-radius: 12px; }
+      button { padding: 5px 8px; font-size: 10.5px; min-height: 30px; }
+    }
+  </style>
+
+  <!-- Import map primário + fallback automático se algum módulo falhar -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./three.module.min.js",
+        "three/addons/": "./"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <div id="fatal-error-box" style="display:none;position:fixed;inset:16px;z-index:9999;background:#261310;color:#ffe6de;border:2px solid #f87171;border-radius:12px;padding:18px;font-family:Inter,sans-serif;font-size:13px;line-height:1.5;max-height:85vh;overflow:auto;box-shadow:0 16px 40px rgba(0,0,0,0.88);">
+    <div style="font-family:Cinzel,serif;font-size:16px;font-weight:700;color:#fca5a5;margin-bottom:8px;">Aviso de Renderização 3D</div>
+    <div id="fatal-error-msg" style="white-space:pre-wrap;word-break:break-word;font-family:monospace;font-size:12px;background:rgba(0,0,0,0.35);padding:10px;border-radius:8px;"></div>
+  </div>
+
+  <script>
+    (function() {
+      window.__showFatal = function(msg) {
+        const box = document.getElementById('fatal-error-box');
+        const el = document.getElementById('fatal-error-msg');
+        if (box && el) {
+          box.style.display = 'block';
+          el.textContent = (el.textContent ? el.textContent + '\n\n' : '') + msg;
+        }
+        console.error('[Constantinopla 1560]', msg);
+      };
+      window.addEventListener('error', function(e) {
+        window.__showFatal(`Erro de script: ${e.message || e.type}${e.filename ? `\nArquivo/Linha: ${e.filename}:${e.lineno}` : ''}`);
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        const reason = e.reason && (e.reason.stack || e.reason.message || String(e.reason));
+        window.__showFatal(`Falha assíncrona:\n${reason}`);
+      });
+    })();
+  </script>
+
+  <div id="canvas-container"></div>
+  <div id="labels-layer"></div>
+  <div class="vignette"></div>
+
+  <div class="top-bar" id="top-bar">
+    <div class="brand-card">
+      <div class="brand-title">CONSTANTINOPLA OTOMANA</div>
+      <div class="brand-sub">Era de Solimão, o Magnífico &amp; Mimar Sinan • c. 1560</div>
+    </div>
+
+    <div class="stats-pill">
+      <div class="stat-item">
+        <span class="stat-label">Capital Imperial</span>
+        <span class="stat-value">12 Marcos • Século XVI</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Horário</span>
+        <span class="stat-value" id="clock-display">10:30</span>
+      </div>
+      <div class="stat-item hide-mobile">
+        <span class="stat-label">FPS</span>
+        <span class="stat-value" id="fps-display">60</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="inspector-card" id="inspector">
+    <button class="inspector-close" id="close-inspector" type="button" title="Fechar">✕</button>
+    <div class="inspector-tag" id="insp-tag">Marco Imperial</div>
+    <div class="inspector-title" id="insp-title">Constantinopla</div>
+    <div class="inspector-desc" id="insp-desc"></div>
+    <div class="inspector-meta">
+      <span id="insp-architect">Arquitetura Otomana Clássica</span>
+      <button id="btn-focus-current" type="button" style="min-height:24px;padding:3px 8px;font-size:10px;">Centralizar</button>
+    </div>
+  </div>
+
+  <button id="btn-restore-hud" type="button">👁 Mostrar Controles</button>
+
+  <div class="bottom-dock" id="bottom-dock">
+    <div class="dock-group">
+      <button class="active" data-cam="overview" type="button">Vista Geral</button>
+      <button data-cam="topkapi" type="button">Palácio de Topkapı</button>
+      <button data-cam="ayasofya" type="button">Santa Sofia</button>
+      <button data-cam="suleymaniye" type="button">Süleymaniye</button>
+      <button data-cam="bazar" type="button">Grande Bazar</button>
+      <button data-cam="hipodromo" type="button">Hipódromo</button>
+      <button data-cam="muralhas" type="button">Muralhas Terrestres</button>
+      <button data-cam="sehzade" type="button">Mesquita Şehzade</button>
+      <button data-cam="mihrimah" type="button">Mihrimah Sultan</button>
+      <button data-cam="valente" type="button">Aqueduto de Valente</button>
+      <button data-cam="hamam" type="button">Banhos de Roxelana</button>
+      <button data-cam="kizkulesi" type="button">Torre da Donzela</button>
+      <button data-cam="uskudar" type="button">Üsküdar (Ásia)</button>
+    </div>
+
+    <div class="dock-group">
+      <button data-lighting="morning" type="button">☀️ Manhã</button>
+      <button data-lighting="sunset" type="button">🌅 Entardecer</button>
+      <button data-lighting="night" type="button">🌙 Noite</button>
+      <div class="slider-wrap hide-mobile">
+        <input type="range" id="sun-slider" min="0" max="180" value="48" title="Ajustar elevação solar" />
+      </div>
+    </div>
+
+    <div class="dock-group">
+      <button id="btn-labels" type="button">🏷 Rótulos</button>
+      <button id="btn-pause" type="button" title="Pausar/Retomar animação">⏸</button>
+      <button id="btn-hud" type="button" title="Ocultar interface">👁 Limpar</button>
+    </div>
+  </div>
+
+  <script type="module">
+    async function loadThreeRuntime() {
+      const candidates = [
+        {
+          name: 'jsDelivr',
+          three: './three.module.min.js',
+          orbit: './OrbitControls.js',
+          merge: './BufferGeometryUtils.js'
+        },
+        {
+          name: 'unpkg',
+          three: './three.module.min.js',
+          orbit: './OrbitControls.js',
+          merge: './BufferGeometryUtils.js'
+        },
+        {
+          name: 'esm.sh',
+          three: './three.module.min.js',
+          orbit: './OrbitControls.js',
+          merge: './BufferGeometryUtils.js'
+        }
+      ];
+
+      const errors = [];
+      for (const c of candidates) {
+        try {
+          const [THREE, orbitMod, mergeMod] = await Promise.all([
+            import(c.three),
+            import(c.orbit),
+            import(c.merge)
+          ]);
+          if (THREE && orbitMod?.OrbitControls && mergeMod?.mergeGeometries) {
+            return {
+              THREE,
+              OrbitControls: orbitMod.OrbitControls,
+              mergeGeometries: mergeMod.mergeGeometries
+            };
+          }
+          throw new Error('Exports incompletos');
+        } catch (err) {
+          errors.push(`[${c.name}] ${err?.message || String(err)}`);
+        }
+      }
+      throw new Error('Não foi possível carregar o Three.js:\n' + errors.join('\n'));
+    }
+
+    let THREE, OrbitControls, mergeGeometries;
+    try {
+      const loaded = await loadThreeRuntime();
+      THREE = loaded.THREE;
+      OrbitControls = loaded.OrbitControls;
+      mergeGeometries = loaded.mergeGeometries;
+    } catch (err) {
+      window.__showFatal(err.stack || err.message || String(err));
+      throw err;
+    }
+
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 820;
+
+    // =========================================================================
+    // 1. CENA, RENDERER, CÂMERA ORBITAL E ILUMINAÇÃO DINÂMICA
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const width0 = Math.max(container.clientWidth || window.innerWidth || 800, 320);
+    const height0 = Math.max(container.clientHeight || window.innerHeight || 600, 240);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#dce3e6');
+    scene.fog = new THREE.FogExp2('#dce3e6', 0.00058);
+
+    const camera = new THREE.PerspectiveCamera(36, width0 / height0, 1, 2600);
+    camera.position.set(-235, 168, 225);
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isMobile,
+        powerPreference: 'high-performance'
+      });
+      renderer.setSize(width0, height0);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+      container.appendChild(renderer.domElement);
+    } catch (err) {
+      window.__showFatal(`Falha ao iniciar WebGLRenderer:\n${err.stack || err.message}`);
+      throw err;
+    }
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.maxPolarAngle = Math.PI * 0.465;
+    controls.minPolarAngle = 0.14;
+    controls.minDistance = 14;
+    controls.maxDistance = 720;
+    controls.target.set(-15, 8, 5);
+    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+
+    const hemiLight = new THREE.HemisphereLight('#fffdf7', '#6c6252', 0.96);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#fff1d4', 2.25);
+    sunLight.position.set(150, 175, 120);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = isMobile ? 1024 : 2048;
+    sunLight.shadow.mapSize.height = isMobile ? 1024 : 2048;
+    sunLight.shadow.camera.near = 20;
+    sunLight.shadow.camera.far = 700;
+    const sBound = 320;
+    sunLight.shadow.camera.left = -sBound;
+    sunLight.shadow.camera.right = sBound;
+    sunLight.shadow.camera.top = sBound;
+    sunLight.shadow.camera.bottom = -sBound;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // =========================================================================
+    // 2. TEXTURAS PROCEDURAIS (ALVENARIA, CHUMBO, TELHADO, ÁGUA DO BÓSFORO)
+    // =========================================================================
+    const disposables = { geos: [], mats: [], texs: [] };
+    function trGeo(g) { disposables.geos.push(g); return g; }
+    function trMat(m) { disposables.mats.push(m); return m; }
+    function trTex(t) { t.colorSpace = THREE.SRGBColorSpace; disposables.texs.push(t); return t; }
+
+    function makePlasterTex(baseHex, speckHex, ashlar = false) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, 'rgba(255,250,240,0.12)');
+      g.addColorStop(1, 'rgba(55,42,28,0.22)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+
+      for (let i = 0; i < 2200; i++) {
+        ctx.fillStyle = speckHex;
+        ctx.globalAlpha = 0.05 + Math.random() * 0.09;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      if (ashlar) {
+        ctx.globalAlpha = 0.16;
+        ctx.strokeStyle = '#5c4e3e';
+        ctx.lineWidth = 1;
+        for (let y = 0; y < 256; y += 16) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return trTex(tex);
+    }
+
+    function makeRoofTex(hexMain, hexRib) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = hexMain;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let x = 0; x < 256; x += 12) {
+        ctx.fillStyle = hexRib;
+        ctx.fillRect(x, 0, 5, 256);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(x + 5, 0, 2, 256);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 3);
+      return trTex(tex);
+    }
+
+    function makeWaterTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1c5c75';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 680; i++) {
+        ctx.fillStyle = Math.random() > 0.45 ? '#4da1ba' : '#123e50';
+        ctx.globalAlpha = 0.25;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 22);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 8);
+      return trTex(tex);
+    }
+
+    const matLimestone = trMat(new THREE.MeshStandardMaterial({
+      map: makePlasterTex('#dfd2ba', '#8a7962', true),
+      roughness: 0.82, metalness: 0.04
+    }));
+    const matWarmStone = trMat(new THREE.MeshStandardMaterial({
+      map: makePlasterTex('#d4be9c', '#7a6852', true),
+      roughness: 0.85, metalness: 0.03
+    }));
+    const matLeadDome = trMat(new THREE.MeshStandardMaterial({
+      map: makeRoofTex('#6a737d', '#505861'),
+      color: '#76808a',
+      roughness: 0.42,
+      metalness: 0.68
+    }));
+    const matTerracotta = trMat(new THREE.MeshStandardMaterial({
+      map: makeRoofTex('#b85d38', '#984828'),
+      roughness: 0.78, metalness: 0.04
+    }));
+    const matTimberDark = trMat(new THREE.MeshStandardMaterial({
+      color: '#5a3820', roughness: 0.84, metalness: 0.02
+    }));
+    const matTimberLight = trMat(new THREE.MeshStandardMaterial({
+      color: '#9e6b3e', roughness: 0.82, metalness: 0.02
+    }));
+    const matHillGreen = trMat(new THREE.MeshStandardMaterial({
+      color: '#4e6f36', roughness: 0.92, metalness: 0.0
+    }));
+    const matCypress = trMat(new THREE.MeshStandardMaterial({
+      color: '#233b22', roughness: 0.88, metalness: 0.0
+    }));
+    const matGoldFinial = trMat(new THREE.MeshStandardMaterial({
+      color: '#e5b84b', emissive: '#78520c', emissiveIntensity: 0.2,
+      roughness: 0.28, metalness: 0.86
+    }));
+    const matMarble = trMat(new THREE.MeshStandardMaterial({
+      color: '#efeae0', roughness: 0.48, metalness: 0.08
+    }));
+    const matMinaretLantern = trMat(new THREE.MeshStandardMaterial({
+      color: '#fff4c2', emissive: '#ffae2b', emissiveIntensity: 0.15, roughness: 0.3
+    }));
+    const matWindowGlow = trMat(new THREE.MeshStandardMaterial({
+      color: '#394654', emissive: '#ffbe4d', emissiveIntensity: 0.0, roughness: 0.35
+    }));
+
+    // =========================================================================
+    // 3. GEOGRAFIA: BÓSFORO, MAR DE MÁRMARA, CORNO DE OURO E PENÍNSULA
+    // =========================================================================
+    const waterTex = makeWaterTex();
+    const matSeaWater = trMat(new THREE.MeshStandardMaterial({
+      map: waterTex,
+      color: '#2c7891',
+      roughness: 0.22,
+      metalness: 0.42
+    }));
+
+    const seaPlane = new THREE.Mesh(trGeo(new THREE.PlaneGeometry(1400, 1400)), matSeaWater);
+    seaPlane.rotation.x = -Math.PI / 2;
+    seaPlane.position.y = 0.0;
+    seaPlane.receiveShadow = true;
+    scene.add(seaPlane);
+
+    const penShape = new THREE.Shape();
+    penShape.moveTo(-182, -62);
+    penShape.lineTo(78, -62);
+    penShape.quadraticCurveTo(132, -52, 146, 18);
+    penShape.quadraticCurveTo(136, 98, 66, 118);
+    penShape.lineTo(-182, 118);
+    penShape.closePath();
+
+    const penGeo = trGeo(new THREE.ExtrudeGeometry(penShape, {
+      depth: 4.2,
+      bevelEnabled: true,
+      bevelSegments: 2,
+      steps: 1,
+      bevelSize: 1.5,
+      bevelThickness: 0.8
+    }));
+    penGeo.rotateX(Math.PI / 2);
+
+    const peninsulaMesh = new THREE.Mesh(penGeo, matWarmStone);
+    peninsulaMesh.position.y = 4.2;
+    peninsulaMesh.receiveShadow = true;
+    peninsulaMesh.castShadow = true;
+    scene.add(peninsulaMesh);
+
+    const hills = [
+      { x: 118, z: 22, rTop: 18, rBot: 36, h: 9.5 },
+      { x: 26,  z: 36, rTop: 22, rBot: 42, h: 8.5 },
+      { x: -32, z: -4, rTop: 26, rBot: 48, h: 12.5 },
+      { x: -96, z: 24, rTop: 24, rBot: 46, h: 10.5 }
+    ];
+    hills.forEach(hl => {
+      const m = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(hl.rTop, hl.rBot, hl.h, 24)), matHillGreen);
+      m.position.set(hl.x, 4.0 + hl.h * 0.5, hl.z);
+      m.receiveShadow = true;
+      m.castShadow = !isMobile;
+      scene.add(m);
+    });
+
+    // Função unificada de altura do terreno para apoiar construções, caminhos e figuras no solo
+    function getTerrainY(x, z) {
+      let y = 4.25;
+      for (let i = 0; i < hills.length; i++) {
+        const hl = hills[i];
+        const dist = Math.hypot(x - hl.x, z - hl.z);
+        if (dist <= hl.rTop) {
+          y = Math.max(y, 4.0 + hl.h);
+        } else if (dist < hl.rBot) {
+          const t = 1 - (dist - hl.rTop) / (hl.rBot - hl.rTop);
+          y = Math.max(y, 4.0 + hl.h * t);
+        }
+      }
+      // Plataforma do Hipódromo (At Meydanı)
+      if (Math.abs(x - 42) < 23 && Math.abs(z - 62) < 8) {
+        y = Math.max(y, 12.45);
+      }
+      return y;
+    }
+
+    const galataShape = new THREE.Shape();
+    galataShape.moveTo(-240, -240);
+    galataShape.lineTo(240, -240);
+    galataShape.lineTo(240, -108);
+    galataShape.quadraticCurveTo(60, -102, -90, -114);
+    galataShape.lineTo(-240, -118);
+    galataShape.closePath();
+    const galataGeo = trGeo(new THREE.ExtrudeGeometry(galataShape, { depth: 4.5, bevelEnabled: false }));
+    galataGeo.rotateX(Math.PI / 2);
+    const galataMesh = new THREE.Mesh(galataGeo, matHillGreen);
+    galataMesh.position.y = 4.5;
+    galataMesh.receiveShadow = true;
+    scene.add(galataMesh);
+
+    const galataTower = new THREE.Group();
+    galataTower.position.set(-22, 4.5, -138);
+    const gtBody = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(3.2, 3.6, 22, 16)), matLimestone);
+    gtBody.position.y = 11;
+    gtBody.castShadow = !isMobile;
+    const gtRoof = new THREE.Mesh(trGeo(new THREE.ConeGeometry(3.9, 7.5, 16)), matLeadDome);
+    gtRoof.position.y = 25.7;
+    galataTower.add(gtBody, gtRoof);
+    scene.add(galataTower);
+
+    const pierSpots = [
+      { x: 52, z: -63, w: 18, d: 7, rotY: 0 },
+      { x: -12, z: -63, w: 22, d: 7, rotY: 0 },
+      { x: -78, z: -63, w: 18, d: 7, rotY: 0 },
+      { x: 42, z: 119, w: 20, d: 7, rotY: 0 }
+    ];
+    pierSpots.forEach(p => {
+      const pier = new THREE.Mesh(trGeo(new THREE.BoxGeometry(p.w, 1.4, p.d)), matTimberDark);
+      pier.position.set(p.x, 1.2, p.z);
+      pier.rotation.y = p.rotY;
+      pier.castShadow = !isMobile;
+      pier.receiveShadow = true;
+      scene.add(pier);
+    });
+
+    // =========================================================================
+    // 4. CONSTRUTORES ARQUITETÔNICOS OTOMANOS (CÚPULAS, MINARETES, PÁTIOS)
+    // =========================================================================
+    function createDome(radius, heightScale = 0.62, mat = matLeadDome, segs = 24) {
+      const geo = trGeo(new THREE.SphereGeometry(radius, segs, 14, 0, Math.PI * 2, 0, Math.PI * 0.5));
+      geo.scale(1, heightScale, 1);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = !isMobile;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    function createMinaret(height = 24, radius = 0.85, withLantern = true) {
+      const grp = new THREE.Group();
+      const base = new THREE.Mesh(trGeo(new THREE.BoxGeometry(radius * 2.5, 3.2, radius * 2.5)), matLimestone);
+      base.position.y = 1.6;
+      base.castShadow = !isMobile;
+      grp.add(base);
+
+      const shaftH = height - 6.2;
+      const shaft = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(radius * 0.78, radius, shaftH, 12)), matMarble);
+      shaft.position.y = 3.2 + shaftH * 0.5;
+      shaft.castShadow = !isMobile;
+      grp.add(shaft);
+
+      const balcony = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(radius * 1.45, radius * 0.9, 0.8, 12)), matLimestone);
+      balcony.position.y = 3.2 + shaftH * 0.72;
+      grp.add(balcony);
+
+      if (withLantern) {
+        const glowRing = new THREE.Mesh(
+          trGeo(new THREE.CylinderGeometry(radius * 0.84, radius * 0.84, 0.55, 12)),
+          matMinaretLantern
+        );
+        glowRing.position.y = 3.2 + shaftH * 0.72 + 0.65;
+        grp.add(glowRing);
+      }
+
+      const cone = new THREE.Mesh(trGeo(new THREE.ConeGeometry(radius * 1.05, 3.6, 12)), matLeadDome);
+      cone.position.y = 3.2 + shaftH + 1.4;
+      cone.castShadow = !isMobile;
+      grp.add(cone);
+
+      const finial = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.04, 0.08, 1.3, 6)), matGoldFinial);
+      finial.position.y = 3.2 + shaftH + 3.6;
+      grp.add(finial);
+
+      return grp;
+    }
+
+    // =========================================================================
+    // 5. SEIS MARCOS ARQUITETÔNICOS PRINCIPAIS (CLICÁVEIS + CÂMERA + FICHA)
+    // =========================================================================
+    const landmarks = [];
+    const clickableMeshes = [];
+
+    function registerLandmark(cfg) {
+      landmarks.push(cfg);
+      cfg.hitTargets.forEach((obj) => {
+        if (!obj) return;
+        obj.userData.landmarkId = cfg.id;
+        clickableMeshes.push(obj);
+      });
+    }
+
+    // --- MARCO 1: PALÁCIO DE TOPKAPI ---
+    // Alinhado ao terreno em (106, z=16) com base firme no solo e no promontório
+    const topkapiGroup = new THREE.Group();
+    topkapiGroup.position.set(106, 4.2, 16);
+    topkapiGroup.rotation.y = -0.18;
+
+    // Plinto de fundação que desce até y = -2.0 (abaixo do nível da água) para nunca flutuar em bordas
+    const tkFoundation = new THREE.Mesh(trGeo(new THREE.BoxGeometry(58, 10.5, 46)), matWarmStone);
+    tkFoundation.position.y = 2.1;
+    tkFoundation.receiveShadow = true;
+    tkFoundation.castShadow = true;
+    topkapiGroup.add(tkFoundation);
+
+    const tkTerrace = new THREE.Mesh(trGeo(new THREE.BoxGeometry(58, 2.2, 46)), matWarmStone);
+    tkTerrace.position.y = 7.35;
+    tkTerrace.receiveShadow = true;
+    tkTerrace.castShadow = true;
+    topkapiGroup.add(tkTerrace);
+
+    const tkWallFront = new THREE.Mesh(trGeo(new THREE.BoxGeometry(54, 4.2, 1.6)), matLimestone);
+    tkWallFront.position.set(0, 10.55, 21.5);
+    tkWallFront.castShadow = true;
+    topkapiGroup.add(tkWallFront);
+
+    const tkWallBack = tkWallFront.clone();
+    tkWallBack.position.z = -21.5;
+    topkapiGroup.add(tkWallBack);
+
+    const imperialGate = new THREE.Mesh(trGeo(new THREE.BoxGeometry(7.5, 7.2, 4.2)), matLimestone);
+    imperialGate.position.set(-25.5, 12.05, 0);
+    imperialGate.castShadow = true;
+    topkapiGroup.add(imperialGate);
+
+    const gateDome = createDome(2.4, 0.65);
+    gateDome.position.set(-25.5, 15.65, 0);
+    topkapiGroup.add(gateDome);
+
+    const tkPavilions = [
+      { x: -11, z: -7, w: 12, d: 10, h: 5.5, rDome: 3.6 },
+      { x: -10, z: 8,  w: 11, d: 9,  h: 5.0, rDome: 3.2 },
+      { x: 6,   z: -4, w: 13, d: 12, h: 6.2, rDome: 4.4 },
+      { x: 18,  z: 4,  w: 10, d: 10, h: 6.8, rDome: 3.5 },
+      { x: 6,   z: 11, w: 9,  d: 8,  h: 4.5, rDome: 2.6 }
+    ];
+    tkPavilions.forEach(pv => {
+      const hall = new THREE.Mesh(trGeo(new THREE.BoxGeometry(pv.w, pv.h, pv.d)), matLimestone);
+      hall.position.set(pv.x, 8.45 + pv.h * 0.5, pv.z);
+      hall.castShadow = true;
+      hall.receiveShadow = true;
+      topkapiGroup.add(hall);
+
+      const d = createDome(pv.rDome, 0.58);
+      d.position.set(pv.x, 8.45 + pv.h, pv.z);
+      topkapiGroup.add(d);
+    });
+
+    const tkGarden = new THREE.Mesh(trGeo(new THREE.BoxGeometry(12, 0.35, 11)), matHillGreen);
+    tkGarden.position.set(17, 8.6, -9);
+    topkapiGroup.add(tkGarden);
+
+    scene.add(topkapiGroup);
+    registerLandmark({
+      id: 'topkapi',
+      name: 'Palácio de Topkapı',
+      tag: 'Residência do Sultão • Centro do Poder',
+      architect: 'Arquitetura Palaciana Otomana (Séculos XV–XVI)',
+      desc: 'Erguido no promontório de Sarayburnu entre o Corno de Ouro e o Mar de Mármara, reunia pátios murados, salas do Divã Imperial, quiosques com cúpulas de chumbo e jardins voltados para as águas.',
+      camPos: new THREE.Vector3(156, 52, 74),
+      target: new THREE.Vector3(106, 14, 16),
+      pinPos: new THREE.Vector3(106, 25, 16),
+      hitTargets: [tkTerrace, imperialGate, topkapiGroup.children[5]].filter(Boolean)
+    });
+
+    // --- MARCO 2: MESQUITA DE SANTA SOFIA (AYASOFYA) ---
+    const sophiaGroup = new THREE.Group();
+    sophiaGroup.position.set(44, getTerrainY(44, 26) - 0.3, 26);
+
+    const hsBase = new THREE.Mesh(trGeo(new THREE.BoxGeometry(34, 13.5, 38)), matWarmStone);
+    hsBase.position.y = 6.75;
+    hsBase.castShadow = true;
+    hsBase.receiveShadow = true;
+    sophiaGroup.add(hsBase);
+
+    [-17.8, 17.8].forEach(bx => {
+      [-11, 0, 11].forEach(bz => {
+        const buttress = new THREE.Mesh(trGeo(new THREE.BoxGeometry(3.4, 14.5, 4.2)), matWarmStone);
+        buttress.position.set(bx, 7.25, bz);
+        buttress.castShadow = true;
+        sophiaGroup.add(buttress);
+      });
+    });
+
+    const hsMainDome = createDome(11.6, 0.56, matLeadDome, 28);
+    hsMainDome.position.set(0, 13.5, 0);
+    sophiaGroup.add(hsMainDome);
+
+    const hsSemiFront = createDome(7.2, 0.55, matLeadDome, 20);
+    hsSemiFront.position.set(0, 13.5, 12.2);
+    sophiaGroup.add(hsSemiFront);
+
+    const hsSemiBack = createDome(7.2, 0.55, matLeadDome, 20);
+    hsSemiBack.position.set(0, 13.5, -12.2);
+    sophiaGroup.add(hsSemiBack);
+
+    const hsMinarets = [
+      { x: -18.5, z: -18.5, h: 27 },
+      { x: 18.5,  z: -18.5, h: 27 },
+      { x: -18.5, z: 18.5,  h: 25 },
+      { x: 18.5,  z: 18.5,  h: 25 }
+    ];
+    hsMinarets.forEach(m => {
+      const min = createMinaret(m.h, 0.85, true);
+      min.position.set(m.x, 0, m.z);
+      sophiaGroup.add(min);
+    });
+
+    scene.add(sophiaGroup);
+    registerLandmark({
+      id: 'ayasofya',
+      name: 'Mesquita de Santa Sofia',
+      tag: 'Mesquita Imperial • Legado Bizantino-Otomano',
+      architect: 'Antêmio & Isidoro (Século VI) • Adaptação Otomana (1453+)',
+      desc: 'Convertida em mesquita imperial após a conquista otomana, manteve sua monumental cúpula central e semi-cúpulas reforçadas por contrafortes, ganhando minaretes esguios e o mihrab voltado para Meca.',
+      camPos: new THREE.Vector3(8, 44, 72),
+      target: new THREE.Vector3(44, 18, 26),
+      pinPos: new THREE.Vector3(44, 34, 26),
+      hitTargets: [hsBase, hsMainDome]
+    });
+
+    // --- MARCO 3: MESQUITA DE SÜLEYMANIYE ---
+    const suleyGroup = new THREE.Group();
+    suleyGroup.position.set(-28, getTerrainY(-28, -6) - 0.3, -6);
+
+    const slTerrace = new THREE.Mesh(trGeo(new THREE.BoxGeometry(52, 2.2, 46)), matLimestone);
+    slTerrace.position.y = 1.1;
+    slTerrace.castShadow = true;
+    slTerrace.receiveShadow = true;
+    suleyGroup.add(slTerrace);
+
+    const slCourt = new THREE.Mesh(trGeo(new THREE.BoxGeometry(16, 4.8, 28)), matLimestone);
+    slCourt.position.set(-14, 4.6, 0);
+    slCourt.castShadow = true;
+    suleyGroup.add(slCourt);
+
+    for (let i = -2; i <= 2; i++) {
+      const cDome = createDome(2.6, 0.58);
+      cDome.position.set(-14, 7.0, i * 5.2);
+      suleyGroup.add(cDome);
+    }
+
+    const slSanctuary = new THREE.Mesh(trGeo(new THREE.BoxGeometry(24, 14.5, 28)), matLimestone);
+    slSanctuary.position.set(5, 9.45, 0);
+    slSanctuary.castShadow = true;
+    slSanctuary.receiveShadow = true;
+    suleyGroup.add(slSanctuary);
+
+    const slMainDome = createDome(10.6, 0.68, matLeadDome, 28);
+    slMainDome.position.set(5, 16.7, 0);
+    suleyGroup.add(slMainDome);
+
+    const slMinarets = [
+      { x: -6, z: -15.5, h: 28 },
+      { x: -6, z: 15.5,  h: 28 },
+      { x: 17, z: -15.5, h: 31 },
+      { x: 17, z: 15.5,  h: 31 }
+    ];
+    slMinarets.forEach(m => {
+      const min = createMinaret(m.h, 0.82, true);
+      min.position.set(m.x, 2.2, m.z);
+      suleyGroup.add(min);
+    });
+
+    const madrasaCoords = [
+      [-20, -18], [-8, -18], [4, -18], [16, -18],
+      [-20, 18],  [-8, 18],  [4, 18],  [16, 18]
+    ];
+    madrasaCoords.forEach(([mx, mz]) => {
+      const mRoom = new THREE.Mesh(trGeo(new THREE.BoxGeometry(6.5, 3.8, 6.5)), matLimestone);
+      mRoom.position.set(mx, 4.1, mz);
+      mRoom.castShadow = !isMobile;
+      suleyGroup.add(mRoom);
+      const mDome = createDome(2.2, 0.56);
+      mDome.position.set(mx, 6.0, mz);
+      suleyGroup.add(mDome);
+    });
+
+    scene.add(suleyGroup);
+    registerLandmark({
+      id: 'suleymaniye',
+      name: 'Mesquita de Süleymaniye',
+      tag: 'Obra-Prima de Mimar Sinan • Külliye Imperial',
+      architect: 'Mimar Sinan (Inaugurada em 1557)',
+      desc: 'Complexo (külliye) projetado por Mimar Sinan que sustentava a população urbana com cozinha pública gratuita (imaret), escolas (madraças), hospital e fontes de água potável (çeşme).',
+      camPos: new THREE.Vector3(-76, 56, 44),
+      target: new THREE.Vector3(-26, 22, -6),
+      pinPos: new THREE.Vector3(-23, 41, -6),
+      hitTargets: [slSanctuary, slMainDome]
+    });
+
+    // --- MARCO 4: GRANDE BAZAR (KAPALIÇARŞI) ---
+    const bazarGroup = new THREE.Group();
+    bazarGroup.position.set(8, getTerrainY(8, 42) - 0.3, 42);
+
+    const bzBase = new THREE.Mesh(trGeo(new THREE.BoxGeometry(34, 5.2, 28)), matWarmStone);
+    bzBase.position.y = 2.6;
+    bzBase.castShadow = true;
+    bzBase.receiveShadow = true;
+    bazarGroup.add(bzBase);
+
+    for (let ix = -13; ix <= 13; ix += 6.5) {
+      for (let iz = -10.5; iz <= 10.5; iz += 5.25) {
+        const vault = createDome(2.75, 0.48, matLeadDome, 14);
+        vault.position.set(ix, 5.2, iz);
+        bazarGroup.add(vault);
+      }
+    }
+
+    scene.add(bazarGroup);
+    registerLandmark({
+      id: 'bazar',
+      name: 'Grande Bazar (Kapalıçarşı)',
+      tag: 'Coração Comercial • Sedas, Especiarias & Joias',
+      architect: 'Tradição Mercantil Otomana (Séculos XV–XVI)',
+      desc: 'Labirinto abobadado onde as corporações de ofício (esnaf) — ourives, tecelões, ceramistas, curtidores, ferreiros e mercadores de especiarias, sedas e tapetes — movimentavam o comércio ligado aos portos do Corno de Ouro.',
+      camPos: new THREE.Vector3(-22, 34, 78),
+      target: new THREE.Vector3(8, 14, 42),
+      pinPos: new THREE.Vector3(8, 22, 42),
+      hitTargets: [bzBase]
+    });
+
+    // --- MARCO 5: HIPÓDROMO E PRAÇA (AT MEYDANI) ---
+    const hipoGroup = new THREE.Group();
+    hipoGroup.position.set(42, getTerrainY(42, 62) - 0.8, 62);
+    hipoGroup.rotation.y = -0.22;
+
+    const arenaFloor = new THREE.Mesh(trGeo(new THREE.BoxGeometry(48, 1.2, 16)), matLimestone);
+    arenaFloor.position.y = 0.2;
+    arenaFloor.receiveShadow = true;
+    hipoGroup.add(arenaFloor);
+
+    const spina = new THREE.Mesh(trGeo(new THREE.BoxGeometry(34, 0.6, 2.2)), matMarble);
+    spina.position.set(0, 1.0, 0);
+    hipoGroup.add(spina);
+
+    const obeliskBase = new THREE.Mesh(trGeo(new THREE.BoxGeometry(2.2, 2.4, 2.2)), matLimestone);
+    obeliskBase.position.set(-8, 2.2, 0);
+    const obeliskShaft = new THREE.Mesh(trGeo(new THREE.ConeGeometry(0.9, 8.2, 4)), matWarmStone);
+    obeliskShaft.rotation.y = Math.PI / 4;
+    obeliskShaft.position.set(-8, 7.5, 0);
+    obeliskShaft.castShadow = !isMobile;
+    hipoGroup.add(obeliskBase, obeliskShaft);
+
+    const serpentCol = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.45, 0.72, 5.4, 10)), matTimberDark);
+    serpentCol.position.set(7, 3.7, 0);
+    serpentCol.castShadow = !isMobile;
+    hipoGroup.add(serpentCol);
+
+    scene.add(hipoGroup);
+    registerLandmark({
+      id: 'hipodromo',
+      name: 'Hipódromo e Praça (At Meydanı)',
+      tag: 'Espaço Cívico & Cerimonial • Obeliscos',
+      architect: 'Eixo Imperial Romano-Otomano',
+      desc: 'Palco de cortejos imperiais de sexta-feira, festas religiosas, casamentos da corte, apresentações de músicos, contadores de histórias (meddah) e o tradicional teatro de sombras Karagöz.',
+      camPos: new THREE.Vector3(14, 30, 96),
+      target: new THREE.Vector3(42, 13, 62),
+      pinPos: new THREE.Vector3(42, 22, 62),
+      hitTargets: [arenaFloor, obeliskShaft, serpentCol]
+    });
+
+    // --- MARCO 6: MURALHAS TERRESTRES / PORTÕES HISTÓRICOS ---
+    const wallsGroup = new THREE.Group();
+    wallsGroup.position.set(-168, 4.2, 28);
+
+    const wallSegments = [];
+    const towerCount = 9;
+    const zStart = -84;
+    const zStep = 21;
+
+    for (let i = 0; i < towerCount; i++) {
+      const tz = zStart + i * zStep;
+      const isGate = i === 3 || i === 6;
+      const tHeight = isGate ? 19.5 : 17.5;
+
+      const tower = new THREE.Mesh(
+        trGeo(new THREE.BoxGeometry(isGate ? 9.5 : 7.5, tHeight, isGate ? 9.5 : 7.5)),
+        matLimestone
+      );
+      tower.position.set(0, tHeight * 0.5 - 3.5, tz);
+      tower.castShadow = true;
+      tower.receiveShadow = true;
+      wallsGroup.add(tower);
+      wallSegments.push(tower);
+
+      const tRoof = new THREE.Mesh(trGeo(new THREE.BoxGeometry(isGate ? 10.3 : 8.2, 1.1, isGate ? 10.3 : 8.2)), matTerracotta);
+      tRoof.position.set(0, tHeight - 3.5 + 0.55, tz);
+      wallsGroup.add(tRoof);
+
+      if (i < towerCount - 1) {
+        const curtain = new THREE.Mesh(trGeo(new THREE.BoxGeometry(3.6, 13.5, zStep - 5.5)), matWarmStone);
+        curtain.position.set(0, 3.25, tz + zStep * 0.5);
+        curtain.castShadow = true;
+        curtain.receiveShadow = true;
+        wallsGroup.add(curtain);
+        wallSegments.push(curtain);
+
+        for (let m = -6; m <= 6; m += 3) {
+          const merlon = new THREE.Mesh(trGeo(new THREE.BoxGeometry(1.1, 1.3, 1.2)), matLimestone);
+          merlon.position.set(0, 10.65, tz + zStep * 0.5 + m);
+          wallsGroup.add(merlon);
+        }
+      }
+    }
+
+    scene.add(wallsGroup);
+    registerLandmark({
+      id: 'muralhas',
+      name: 'Muralhas Terrestres & Portões',
+      tag: 'Linha Defensiva Ocidental • Contorno da Península',
+      architect: 'Fortificações Históricas Restauradas',
+      desc: 'Cinturão defensivo a oeste da península, pontuado por torres quadrangulares, ameias e portões históricos que guardavam os acessos terrestres à capital otomana.',
+      camPos: new THREE.Vector3(-228, 42, 68),
+      target: new THREE.Vector3(-168, 14, 28),
+      pinPos: new THREE.Vector3(-168, 25, 28),
+      hitTargets: wallSegments
+    });
+
+    // =========================================================================
+    // 5B. EXPANSÃO DE MARCOS HISTÓRICOS SOBRE A BASE ORIGINAL (c. 1560)
+    // =========================================================================
+    const sehzadeGroup = new THREE.Group();
+    sehzadeGroup.position.set(16, getTerrainY(16, -14) - 0.3, -14);
+
+    const szCourt = new THREE.Mesh(trGeo(new THREE.BoxGeometry(22, 1.4, 22)), matLimestone);
+    szCourt.position.y = 0.7;
+    szCourt.castShadow = !isMobile;
+    szCourt.receiveShadow = true;
+    sehzadeGroup.add(szCourt);
+
+    const szHall = new THREE.Mesh(trGeo(new THREE.BoxGeometry(15, 8.8, 15)), matLimestone);
+    szHall.position.y = 1.4 + 4.4;
+    szHall.castShadow = true;
+    szHall.receiveShadow = true;
+    sehzadeGroup.add(szHall);
+
+    const szMainDome = createDome(5.8, 0.64, matLeadDome, 22);
+    szMainDome.position.set(0, 10.2, 0);
+    sehzadeGroup.add(szMainDome);
+
+    [[0, -5.2], [0, 5.2], [-5.2, 0], [5.2, 0]].forEach(([sx, sz]) => {
+      const semi = createDome(2.9, 0.56, matLeadDome, 16);
+      semi.position.set(sx, 10.2, sz);
+      sehzadeGroup.add(semi);
+    });
+
+    [[-8.5, -8.5], [8.5, -8.5]].forEach(([mx, mz]) => {
+      const min = createMinaret(21, 0.62, true);
+      min.position.set(mx, 1.4, mz);
+      sehzadeGroup.add(min);
+    });
+
+    scene.add(sehzadeGroup);
+    registerLandmark({
+      id: 'sehzade',
+      name: 'Mesquita Şehzade',
+      tag: 'Mimar Sinan • Concluída em 1548',
+      architect: 'Mimar Sinan',
+      desc: 'Primeira grande mesquita imperial projetada por Mimar Sinan, erguida em memória do príncipe Şehzade Mehmed e marcada pela simetria das quatro semicúpulas ao redor da cúpula central.',
+      camPos: new THREE.Vector3(-16, 36, 22),
+      target: new THREE.Vector3(16, 18, -14),
+      pinPos: new THREE.Vector3(16, 29, -14),
+      hitTargets: [szHall, szMainDome]
+    });
+
+    const mihrimahGroup = new THREE.Group();
+    mihrimahGroup.position.set(-64, getTerrainY(-64, 48) - 0.3, 48);
+
+    const mhHall = new THREE.Mesh(trGeo(new THREE.BoxGeometry(14, 8.2, 14)), matLimestone);
+    mhHall.position.y = 4.1;
+    mhHall.castShadow = true;
+    mhHall.receiveShadow = true;
+    mihrimahGroup.add(mhHall);
+
+    const mhDome = createDome(5.2, 0.62, matLeadDome, 20);
+    mhDome.position.set(0, 8.2, 0);
+    mihrimahGroup.add(mhDome);
+
+    const mhMin = createMinaret(20, 0.58, true);
+    mhMin.position.set(7.8, 0, -5.5);
+    mihrimahGroup.add(mhMin);
+
+    scene.add(mihrimahGroup);
+    registerLandmark({
+      id: 'mihrimah',
+      name: 'Complexo Mihrimah Sultan',
+      tag: 'Sultanato das Mulheres • Mimar Sinan',
+      architect: 'Mimar Sinan (Século XVI)',
+      desc: 'Encomendado pela princesa Mihrimah Sultan, exemplifica o papel das mulheres da elite otomana na administração de bens próprios e no patrocínio de grandes obras beneficentes.',
+      camPos: new THREE.Vector3(-94, 34, 82),
+      target: new THREE.Vector3(-64, 16, 48),
+      pinPos: new THREE.Vector3(-64, 27, 48),
+      hitTargets: [mhHall, mhDome]
+    });
+
+    const valenteGroup = new THREE.Group();
+    valenteGroup.position.set(6, getTerrainY(6, -26) - 0.3, -26);
+    valenteGroup.rotation.y = 0.22;
+
+    const aqBase = new THREE.Mesh(trGeo(new THREE.BoxGeometry(38, 5.2, 3.2)), matWarmStone);
+    aqBase.position.y = 2.6;
+    aqBase.castShadow = true;
+    aqBase.receiveShadow = true;
+    valenteGroup.add(aqBase);
+
+    const aqUpper = new THREE.Mesh(trGeo(new THREE.BoxGeometry(34, 4.0, 2.5)), matLimestone);
+    aqUpper.position.y = 7.2;
+    aqUpper.castShadow = true;
+    valenteGroup.add(aqUpper);
+
+    const aqChannel = new THREE.Mesh(
+      trGeo(new THREE.BoxGeometry(34, 0.45, 1.5)),
+      trMat(new THREE.MeshStandardMaterial({ color: '#4da1ba', roughness: 0.25 }))
+    );
+    aqChannel.position.y = 9.35;
+    valenteGroup.add(aqChannel);
+
+    scene.add(valenteGroup);
+    registerLandmark({
+      id: 'valente',
+      name: 'Aqueduto de Valente',
+      tag: 'Abastecimento de Água • Bozdoğan Kemeri',
+      architect: 'Engenharia Romana & Restauração Otomana',
+      desc: 'Arcada histórica restaurada e ampliada no período otomano para levar água potável às fontes públicas, hamams e mesquitas da península.',
+      camPos: new THREE.Vector3(-18, 28, 6),
+      target: new THREE.Vector3(6, 15, -26),
+      pinPos: new THREE.Vector3(6, 24, -26),
+      hitTargets: [aqBase, aqUpper]
+    });
+
+    // =========================================================================
+    // BANHOS DE ROXELANA (HAMMAM DUPLO DE MIMAR SINAN):
+    // Posicionados em área aberta e isolada em (68, z = 48), longe do palácio
+    // (x=106, z=16) e com base assentada com folga (-0.8m) no terreno real.
+    // =========================================================================
+    const hamamX = 68;
+    const hamamZ = 48;
+    const hamamGroundY = getTerrainY(hamamX, hamamZ);
+
+    const hamamGroup = new THREE.Group();
+    hamamGroup.position.set(hamamX, hamamGroundY, hamamZ);
+
+    // Plinto contínuo de pedra assentado no terreno (y de -0.8 a +0.35)
+    const hmPlinth = new THREE.Mesh(trGeo(new THREE.BoxGeometry(24.5, 1.15, 12.2)), matWarmStone);
+    hmPlinth.position.set(0, -0.22, 0);
+    hmPlinth.receiveShadow = true;
+    hmPlinth.castShadow = !isMobile;
+    hamamGroup.add(hmPlinth);
+
+    const hmLeft = new THREE.Mesh(trGeo(new THREE.BoxGeometry(10.5, 4.4, 10)), matLimestone);
+    hmLeft.position.set(-5.8, 0.35 + 2.2, 0);
+    hmLeft.castShadow = !isMobile;
+    hmLeft.receiveShadow = true;
+    hamamGroup.add(hmLeft);
+
+    const hmDomeL = createDome(3.5, 0.58, matLeadDome, 16);
+    hmDomeL.position.set(-5.8, 0.35 + 4.4, 0);
+    hamamGroup.add(hmDomeL);
+
+    const hmRight = new THREE.Mesh(trGeo(new THREE.BoxGeometry(10.5, 4.4, 10)), matLimestone);
+    hmRight.position.set(5.8, 0.35 + 2.2, 0);
+    hmRight.castShadow = !isMobile;
+    hmRight.receiveShadow = true;
+    hamamGroup.add(hmRight);
+
+    const hmDomeR = createDome(3.5, 0.58, matLeadDome, 16);
+    hmDomeR.position.set(5.8, 0.35 + 4.4, 0);
+    hamamGroup.add(hmDomeR);
+
+    scene.add(hamamGroup);
+    registerLandmark({
+      id: 'hamam',
+      name: 'Banhos de Roxelana',
+      tag: 'Mimar Sinan • Eixo Santa Sofia & Hipódromo',
+      architect: 'Mimar Sinan (Século XVI)',
+      desc: 'Hamam duplo de Mimar Sinan com alas separadas para homens e mulheres — espaço essencial de higiene, convívio social feminino e encontros comunitários ao lado das cafeterias (kahvehane) do século XVI.',
+      camPos: new THREE.Vector3(66, hamamGroundY + 13, hamamZ + 23),
+      target: new THREE.Vector3(hamamX, hamamGroundY + 3.5, hamamZ),
+      pinPos: new THREE.Vector3(hamamX, hamamGroundY + 10.5, hamamZ),
+      hitTargets: [hmPlinth, hmLeft, hmRight, hmDomeL, hmDomeR]
+    });
+
+    const kizGroup = new THREE.Group();
+    kizGroup.position.set(174, 0.0, -56);
+
+    const kizRock = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(6.2, 7.8, 2.4, 14)), matWarmStone);
+    kizRock.position.y = 1.2;
+    kizRock.receiveShadow = true;
+    kizGroup.add(kizRock);
+
+    const kizTower = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(2.4, 2.9, 11.5, 14)), matLimestone);
+    kizTower.position.y = 2.4 + 5.75;
+    kizTower.castShadow = !isMobile;
+    kizGroup.add(kizTower);
+
+    const kizRoof = new THREE.Mesh(trGeo(new THREE.ConeGeometry(2.8, 3.2, 14)), matLeadDome);
+    kizRoof.position.y = 2.4 + 11.5 + 1.6;
+    kizGroup.add(kizRoof);
+
+    const kizBeacon = new THREE.Mesh(trGeo(new THREE.SphereGeometry(0.35, 8, 8)), matMinaretLantern);
+    kizBeacon.position.y = 2.4 + 12.2;
+    kizGroup.add(kizBeacon);
+
+    scene.add(kizGroup);
+    registerLandmark({
+      id: 'kizkulesi',
+      name: 'Torre da Donzela',
+      tag: 'Bósforo • Sinalização & Vigilância Marítima',
+      architect: 'Tradição Marítima do Bósforo',
+      desc: 'Torre erguida sobre uma pequena formação rochosa no Bósforo, orientando embarcações entre o Mar de Mármara, o Corno de Ouro e a margem asiática.',
+      camPos: new THREE.Vector3(132, 24, -18),
+      target: new THREE.Vector3(174, 8, -56),
+      pinPos: new THREE.Vector3(174, 21, -56),
+      hitTargets: [kizTower, kizRock]
+    });
+
+    const uskudarGroup = new THREE.Group();
+    uskudarGroup.position.set(228, 0.0, -24);
+
+    const askShore = new THREE.Mesh(trGeo(new THREE.BoxGeometry(72, 6.0, 210)), matHillGreen);
+    askShore.position.set(28, 3.0, 0);
+    askShore.receiveShadow = true;
+    askShore.castShadow = !isMobile;
+    uskudarGroup.add(askShore);
+
+    const askMosque = new THREE.Mesh(trGeo(new THREE.BoxGeometry(10, 5.6, 10)), matLimestone);
+    askMosque.position.set(4, 8.8, -12);
+    askMosque.castShadow = !isMobile;
+    uskudarGroup.add(askMosque);
+
+    const askDome = createDome(4.2, 0.6, matLeadDome, 16);
+    askDome.position.set(4, 11.6, -12);
+    uskudarGroup.add(askDome);
+
+    const askMin = createMinaret(18, 0.52, true);
+    askMin.position.set(10.5, 6.0, -6.5);
+    uskudarGroup.add(askMin);
+
+    scene.add(uskudarGroup);
+    registerLandmark({
+      id: 'uskudar',
+      name: 'Margem Asiática (Üsküdar)',
+      tag: 'Anatólia • Outro Lado do Bósforo',
+      architect: 'Assentamentos & Mesquitas da Margem Asiática',
+      desc: 'A margem asiática de Constantinopla além do estreito do Bósforo, conectada à península europeia por rotas de caíques, galés e embarcações comerciais.',
+      camPos: new THREE.Vector3(154, 42, 34),
+      target: new THREE.Vector3(232, 10, -24),
+      pinPos: new THREE.Vector3(232, 24, -24),
+      hitTargets: [askShore, askMosque, askDome]
+    });
+
+    // =========================================================================
+    // 6. TECIDO URBANO: CASAS OTOMANAS, MESQUITAS DE BAIRRO E CIPRESTES
+    // =========================================================================
+    const urbanGroup = new THREE.Group();
+    scene.add(urbanGroup);
+
+    const houseCount = isMobile ? 95 : 175;
+    const hBoxGeo = trGeo(new THREE.BoxGeometry(1, 1, 1));
+    const hRoofGeo = trGeo(new THREE.ConeGeometry(0.82, 0.58, 4));
+    hRoofGeo.rotateY(Math.PI / 4);
+
+    const timberInst = new THREE.InstancedMesh(hBoxGeo, matTimberLight, houseCount);
+    const overhangInst = new THREE.InstancedMesh(hBoxGeo, matTimberDark, houseCount);
+    const roofInst = new THREE.InstancedMesh(hRoofGeo, matTerracotta, houseCount);
+    timberInst.castShadow = !isMobile;
+    timberInst.receiveShadow = true;
+    roofInst.castShadow = !isMobile;
+
+    const dummy = new THREE.Object3D();
+    let placedHouses = 0;
+
+    function isInsidePeninsula(x, z) {
+      if (x < -160 || x > 124 || z < -54 || z > 106) return false;
+      if (x > 115 && Math.abs(z - 18) > 36) return false;
+      return true;
+    }
+
+    function isClearOfLandmarks(x, z) {
+      const avoid = [
+        { x: 106, z: 16, r: 36 },
+        { x: 44,  z: 26, r: 28 },
+        { x: -28, z: -6, r: 34 },
+        { x: 8,   z: 42, r: 23 },
+        { x: 42,  z: 62, r: 26 },
+        { x: 68,  z: 48, r: 22 },
+        { x: -168, z: 28, r: 16 }
+      ];
+      return avoid.every(a => Math.hypot(x - a.x, z - a.z) > a.r);
+    }
+
+    let seed = 42;
+    function rand() {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    }
+
+    for (let attempt = 0; attempt < 900 && placedHouses < houseCount; attempt++) {
+      const hx = -156 + rand() * 272;
+      const hz = -50 + rand() * 152;
+      if (!isInsidePeninsula(hx, hz) || !isClearOfLandmarks(hx, hz)) continue;
+
+      // Assenta cada casa firmemente sobre a altura real do terreno com pequena penetração (-0.35m)
+      const groundY = getTerrainY(hx, hz) - 0.35;
+      const w = 4.2 + rand() * 3.0;
+      const d = 3.8 + rand() * 2.8;
+      const h = 3.2 + rand() * 2.4;
+      const rotY = (Math.floor(rand() * 4) * Math.PI) / 2 + (rand() - 0.5) * 0.25;
+
+      dummy.position.set(hx, groundY + h * 0.5, hz);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.scale.set(w, h, d);
+      dummy.updateMatrix();
+      timberInst.setMatrixAt(placedHouses, dummy.matrix);
+
+      dummy.position.set(hx, groundY + h + 0.35, hz);
+      dummy.scale.set(w * 1.12, 1.3, d * 1.12);
+      dummy.updateMatrix();
+      overhangInst.setMatrixAt(placedHouses, dummy.matrix);
+
+      dummy.position.set(hx, groundY + h + 1.45, hz);
+      dummy.scale.set(w * 1.25, 2.2, d * 1.25);
+      dummy.updateMatrix();
+      roofInst.setMatrixAt(placedHouses, dummy.matrix);
+
+      placedHouses++;
+    }
+
+    timberInst.count = placedHouses;
+    overhangInst.count = placedHouses;
+    roofInst.count = placedHouses;
+    urbanGroup.add(timberInst, overhangInst, roofInst);
+
+    const neighborhoodMosques = [
+      { x: 64,  z: -26, rDome: 4.8, mH: 19 },
+      { x: -12, z: -34, rDome: 5.4, mH: 21 },
+      { x: -78, z: -22, rDome: 5.0, mH: 20 },
+      { x: -86, z: 54,  rDome: 5.2, mH: 20 },
+      { x: 2,   z: 82,  rDome: 4.6, mH: 18 }
+    ];
+    neighborhoodMosques.forEach(nm => {
+      const mg = new THREE.Group();
+      mg.position.set(nm.x, getTerrainY(nm.x, nm.z) - 0.3, nm.z);
+      const body = new THREE.Mesh(trGeo(new THREE.BoxGeometry(nm.rDome * 2.1, 6.5, nm.rDome * 2.1)), matLimestone);
+      body.position.y = 3.25;
+      body.castShadow = !isMobile;
+      mg.add(body);
+
+      const dome = createDome(nm.rDome, 0.62, matLeadDome, 18);
+      dome.position.y = 6.5;
+      mg.add(dome);
+
+      const min = createMinaret(nm.mH, 0.58, true);
+      min.position.set(nm.rDome + 1.6, 0, -nm.rDome * 0.6);
+      mg.add(min);
+      urbanGroup.add(mg);
+    });
+
+    const cypressCount = isMobile ? 80 : 160;
+    const cTrunkGeo = trGeo(new THREE.CylinderGeometry(0.18, 0.28, 1.4, 6));
+    const cCrownGeo = trGeo(new THREE.ConeGeometry(1.05, 6.4, 7));
+    const cTrunkInst = new THREE.InstancedMesh(cTrunkGeo, matTimberDark, cypressCount);
+    const cCrownInst = new THREE.InstancedMesh(cCrownGeo, matCypress, cypressCount);
+    cCrownInst.castShadow = !isMobile;
+
+    let placedCypress = 0;
+    for (let i = 0; i < 650 && placedCypress < cypressCount; i++) {
+      const cx = -158 + rand() * 276;
+      const cz = -52 + rand() * 156;
+      if (!isInsidePeninsula(cx, cz) || !isClearOfLandmarks(cx, cz)) continue;
+
+      const cy = getTerrainY(cx, cz) - 0.15;
+      const sc = 0.78 + rand() * 0.55;
+
+      dummy.position.set(cx, cy + 0.7 * sc, cz);
+      dummy.rotation.set(0, rand() * Math.PI, 0);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      cTrunkInst.setMatrixAt(placedCypress, dummy.matrix);
+
+      dummy.position.set(cx, cy + (1.4 + 3.2) * sc, cz);
+      dummy.scale.set(sc, sc * (0.9 + rand() * 0.35), sc);
+      dummy.updateMatrix();
+      cCrownInst.setMatrixAt(placedCypress, dummy.matrix);
+
+      placedCypress++;
+    }
+    cTrunkInst.count = placedCypress;
+    cCrownInst.count = placedCypress;
+    urbanGroup.add(cTrunkInst, cCrownInst);
+
+    // =========================================================================
+    // 7. ANIMAÇÕES DE VIDA: CAÍQUES, GALÉS E BARCOS MERCANTES NAS ÁGUAS
+    // =========================================================================
+    const vessels = [];
+
+    function buildCaïque(colorHex) {
+      const g = new THREE.Group();
+      const hullMat = trMat(new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.55 }));
+      const hull = new THREE.Mesh(trGeo(new THREE.BoxGeometry(1.15, 0.65, 5.2)), hullMat);
+      hull.position.y = 0.35;
+      hull.castShadow = !isMobile;
+      g.add(hull);
+
+      const bow = new THREE.Mesh(trGeo(new THREE.ConeGeometry(0.65, 1.5, 4)), hullMat);
+      bow.rotation.x = Math.PI / 2;
+      bow.rotation.z = Math.PI / 4;
+      bow.position.set(0, 0.45, 3.1);
+      g.add(bow);
+
+      return g;
+    }
+
+    function buildGalleyOrMerchant(isGalley, sailColor) {
+      const g = new THREE.Group();
+      const hull = new THREE.Mesh(
+        trGeo(new THREE.BoxGeometry(isGalley ? 2.6 : 3.4, 1.35, isGalley ? 13.5 : 11.5)),
+        matTimberDark
+      );
+      hull.position.y = 0.68;
+      hull.castShadow = !isMobile;
+      g.add(hull);
+
+      const mast = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.14, 0.2, 9.5, 8)), matTimberLight);
+      mast.position.set(0, 5.2, isGalley ? 1.2 : 0);
+      g.add(mast);
+
+      const sail = new THREE.Mesh(
+        trGeo(new THREE.BoxGeometry(isGalley ? 6.8 : 5.4, 4.4, 0.16)),
+        trMat(new THREE.MeshStandardMaterial({ color: sailColor, roughness: 0.78 }))
+      );
+      sail.position.set(0, 6.2, isGalley ? 1.35 : 0.15);
+      sail.castShadow = !isMobile;
+      g.add(sail);
+
+      return g;
+    }
+
+    const caiqueColors = ['#8c2d19', '#1e4d3b', '#9e6b2b', '#27496d'];
+    for (let i = 0; i < 8; i++) {
+      const cq = buildCaïque(caiqueColors[i % caiqueColors.length]);
+      scene.add(cq);
+      vessels.push({
+        mesh: cq,
+        axis: 'x',
+        baseCoord: -78 - (i % 3) * 10,
+        min: -155,
+        max: 118,
+        speed: (i % 2 === 0 ? 1 : -1) * (5.5 + (i % 3) * 1.4),
+        phase: i * 1.3,
+        bobAmp: 0.14
+      });
+    }
+
+    const largeSpecs = [
+      { type: true,  sail: '#f5efe2', axis: 'z', base: 168, min: -180, max: 220, speed: 7.2,  phase: 0.2 },
+      { type: false, sail: '#e6d5b8', axis: 'z', base: 196, min: -180, max: 220, speed: -5.8, phase: 2.1 },
+      { type: true,  sail: '#f2e8cf', axis: 'x', base: 148, min: -190, max: 130, speed: 6.4,  phase: 1.1 },
+      { type: false, sail: '#d8c39e', axis: 'x', base: 174, min: -190, max: 130, speed: -5.2, phase: 3.4 },
+      { type: true,  sail: '#f5efe2', axis: 'z', base: -165, min: -170, max: 180, speed: 6.8, phase: 4.0 }
+    ];
+    largeSpecs.forEach(sp => {
+      const m = buildGalleyOrMerchant(sp.type, sp.sail);
+      scene.add(m);
+      vessels.push({
+        mesh: m,
+        axis: sp.axis,
+        baseCoord: sp.base,
+        min: sp.min,
+        max: sp.max,
+        speed: sp.speed,
+        phase: sp.phase,
+        bobAmp: 0.18
+      });
+    });
+
+    // =========================================================================
+    // 7B. FIGURAS OTOMANAS ARTICULADAS & CARAVANAS DE CAMELOS NA PENÍNSULA
+    // =========================================================================
+    const ottomanFigures = [];
+    const camelCaravan = [];
+
+    function createArticulatedOttoman(opts = {}) {
+      const {
+        robeColor = '#1f4e34',
+        sashColor = '#c88a2b',
+        turbanColor = '#f4efe4',
+        isJanissary = false,
+        scale = 1.0
+      } = opts;
+
+      const root = new THREE.Group();
+      root.scale.setScalar(scale);
+
+      const robeMat = trMat(new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.78 }));
+      const sashMat = trMat(new THREE.MeshStandardMaterial({ color: sashColor, roughness: 0.55 }));
+      const turbanMat = trMat(new THREE.MeshStandardMaterial({ color: turbanColor, roughness: 0.72 }));
+      const skinMat = trMat(new THREE.MeshStandardMaterial({ color: '#c68b59', roughness: 0.72 }));
+
+      const pelvis = new THREE.Group();
+      pelvis.position.y = 0.68;
+      root.add(pelvis);
+
+      const kaftan = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.24, 0.34, 0.88, 10)), robeMat);
+      kaftan.position.y = 0.08;
+      kaftan.castShadow = !isMobile;
+      pelvis.add(kaftan);
+
+      const sash = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.26, 0.27, 0.11, 10)), sashMat);
+      sash.position.y = 0.14;
+      pelvis.add(sash);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 0.66;
+      pelvis.add(headGroup);
+
+      const head = new THREE.Mesh(trGeo(new THREE.SphereGeometry(0.18, 10, 8)), skinMat);
+      head.castShadow = !isMobile;
+      headGroup.add(head);
+
+      if (isJanissary) {
+        const börk = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.15, 0.18, 0.28, 10)), turbanMat);
+        börk.position.y = 0.22;
+        headGroup.add(börk);
+      } else {
+        const turban = new THREE.Mesh(trGeo(new THREE.SphereGeometry(0.23, 10, 8)), turbanMat);
+        turban.scale.set(1.05, 0.68, 1.05);
+        turban.position.y = 0.17;
+        headGroup.add(turban);
+      }
+
+      function makeLimb(topR, botR, len, mat, x, y) {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, y, 0);
+        const mesh = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(topR, botR, len, 8)), mat);
+        mesh.position.y = -len * 0.5;
+        mesh.castShadow = !isMobile;
+        pivot.add(mesh);
+        return pivot;
+      }
+
+      const leftShoulder = makeLimb(0.07, 0.055, 0.34, robeMat, 0.31, 0.44);
+      const rightShoulder = makeLimb(0.07, 0.055, 0.34, robeMat, -0.31, 0.44);
+      const leftHip = makeLimb(0.09, 0.07, 0.44, matTimberDark, 0.12, -0.28);
+      const rightHip = makeLimb(0.09, 0.07, 0.44, matTimberDark, -0.12, -0.28);
+      pelvis.add(leftShoulder, rightShoulder, leftHip, rightHip);
+
+      return { root, pelvis, headGroup, leftShoulder, rightShoulder, leftHip, rightHip };
+    }
+
+    const walkerCurves = [
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(82, getTerrainY(82, 34), 34),
+        new THREE.Vector3(58, getTerrainY(58, 38), 38),
+        new THREE.Vector3(34, getTerrainY(34, 42), 42),
+        new THREE.Vector3(12, getTerrainY(12, 44), 44)
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-52, getTerrainY(-52, 14), 14),
+        new THREE.Vector3(-24, getTerrainY(-24, 10), 10),
+        new THREE.Vector3(4,   getTerrainY(4, 6),    6),
+        new THREE.Vector3(32,  getTerrainY(32, 12),   12)
+      ])
+    ];
+
+    const figColors = ['#1f4e34', '#7f1d1d', '#1e3a5f', '#78350f', '#3f6212'];
+    for (let i = 0; i < (isMobile ? 8 : 14); i++) {
+      const isJan = i % 4 === 0;
+      const fig = createArticulatedOttoman({
+        robeColor: isJan ? '#1e3a5f' : figColors[i % figColors.length],
+        sashColor: isJan ? '#b91c1c' : '#d49b35',
+        turbanColor: isJan ? '#efe9dc' : '#f7f3ea',
+        isJanissary: isJan,
+        scale: 1.05
+      });
+      scene.add(fig.root);
+      ottomanFigures.push({
+        fig,
+        curve: walkerCurves[i % walkerCurves.length],
+        u: i / 14,
+        dir: i % 2 === 0 ? 1 : -1,
+        speed: 0.025 + (i % 3) * 0.005,
+        phase: i * 1.15
+      });
+    }
+
+    const camelMat = trMat(new THREE.MeshStandardMaterial({ color: '#b48758', roughness: 0.85 }));
+    const packMat = trMat(new THREE.MeshStandardMaterial({ color: '#991b1b', roughness: 0.8 }));
+    const caravanPath = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-154, getTerrainY(-154, 28), 28),
+      new THREE.Vector3(-116, getTerrainY(-116, 26), 26),
+      new THREE.Vector3(-76,  getTerrainY(-76, 24),  24),
+      new THREE.Vector3(-34,  getTerrainY(-34, 26),  26)
+    ]);
+
+    for (let c = 0; c < 4; c++) {
+      const cg = new THREE.Group();
+      const body = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.9, 0.82, 2.0)), camelMat);
+      body.position.y = 1.28;
+      body.castShadow = !isMobile;
+      cg.add(body);
+
+      const hump = new THREE.Mesh(trGeo(new THREE.SphereGeometry(0.5, 8, 8)), camelMat);
+      hump.position.set(0, 1.76, -0.1);
+      cg.add(hump);
+
+      const load = new THREE.Mesh(trGeo(new THREE.BoxGeometry(1.1, 0.58, 0.98)), packMat);
+      load.position.set(0, 2.12, -0.1);
+      cg.add(load);
+
+      const neck = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.38, 0.88, 0.4)), camelMat);
+      neck.position.set(0, 1.75, 0.98);
+      neck.rotation.x = 0.35;
+      cg.add(neck);
+
+      const legs = [];
+      [[-0.3, 0.65], [0.3, 0.65], [-0.3, -0.65], [0.3, -0.65]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.2, 0.95, 0.2)), camelMat);
+        leg.position.set(lx, 0.48, lz);
+        cg.add(leg);
+        legs.push(leg);
+      });
+
+      scene.add(cg);
+      camelCaravan.push({ mesh: cg, legs, u: c * 0.22, speed: 0.03 });
+    }
+
+    // =========================================================================
+    // 7C. PORTAS & JANELAS OTOMANAS, NAVEGAÇÃO, GAIVOTAS, COTIDIANO & CICLO SOLAR
+    // =========================================================================
+    const matOttomanDoor = trMat(new THREE.MeshStandardMaterial({
+      color: '#4c2b14', roughness: 0.72, metalness: 0.08
+    }));
+    const matOttomanArchTrim = trMat(new THREE.MeshStandardMaterial({
+      color: '#efe4cf', roughness: 0.58, metalness: 0.05
+    }));
+    const matOttomanWindowFrame = trMat(new THREE.MeshStandardMaterial({
+      color: '#6d4120', roughness: 0.75
+    }));
+    const matAwningTerracotta = trMat(new THREE.MeshStandardMaterial({
+      color: '#a84329', roughness: 0.82
+    }));
+    const matAwningCream = trMat(new THREE.MeshStandardMaterial({
+      color: '#efe3c8', roughness: 0.82
+    }));
+    const matCarpetRed = trMat(new THREE.MeshStandardMaterial({
+      color: '#8b2323', roughness: 0.85
+    }));
+    const matTorchFlame = trMat(new THREE.MeshStandardMaterial({
+      color: '#ffdf85', emissive: '#ff8811', emissiveIntensity: 0.25, roughness: 0.25
+    }));
+    const matMahyaLight = trMat(new THREE.MeshStandardMaterial({
+      color: '#fff3bd', emissive: '#ffbe3b', emissiveIntensity: 0.0, roughness: 0.2
+    }));
+    const matWakeFoam = trMat(new THREE.MeshStandardMaterial({
+      color: '#f4f8fa', transparent: true, opacity: 0.52, roughness: 0.35
+    }));
+    const matSmokePlume = trMat(new THREE.MeshStandardMaterial({
+      color: '#d9d4cc', transparent: true, opacity: 0.34, roughness: 0.95
+    }));
+
+    function attachOttomanPortalAndWindows(targetGroup, opts = {}) {
+      const {
+        w = 12,
+        h = 6,
+        d = 12,
+        yOffset = 0,
+        doorSide = 'z',
+        windowRows = 1,
+        cols = 3
+      } = opts;
+
+      const portalGrp = new THREE.Group();
+      portalGrp.position.y = yOffset;
+
+      const doorW = Math.min(2.2, Math.max(1.2, w * 0.16));
+      const doorH = Math.min(3.2, Math.max(2.0, h * 0.46));
+
+      const doorLeaf = new THREE.Mesh(trGeo(new THREE.BoxGeometry(doorW, doorH, 0.28)), matOttomanDoor);
+      const archHood = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(doorW * 0.58, doorW * 0.58, 0.38, 12, 1, false, 0, Math.PI)), matOttomanArchTrim);
+      archHood.rotation.z = Math.PI / 2;
+      archHood.rotation.y = Math.PI / 2;
+
+      const winW = Math.min(1.35, Math.max(0.75, w * 0.1));
+      const winH = Math.min(1.65, Math.max(0.95, h * 0.24));
+      const winGeo = trGeo(new THREE.BoxGeometry(winW, winH, 0.22));
+      const frameGeo = trGeo(new THREE.BoxGeometry(winW + 0.28, winH + 0.28, 0.16));
+
+      const sideSign = doorSide === '-z' ? -1 : 1;
+      const frontZ = sideSign * (d * 0.5 + 0.12);
+
+      doorLeaf.position.set(0, doorH * 0.5, frontZ);
+      archHood.position.set(0, doorH + 0.1, frontZ);
+      portalGrp.add(doorLeaf, archHood);
+
+      for (let r = 0; r < windowRows; r++) {
+        const wy = h * (windowRows === 1 ? 0.58 : (0.36 + r * 0.34));
+        for (let c = 0; c < cols; c++) {
+          const frac = cols === 1 ? 0 : -0.34 + (c / (cols - 1)) * 0.68;
+          const wx = frac * (w - winW * 1.4);
+          if (r === 0 && Math.abs(wx) < doorW * 0.85) continue;
+          const fMesh = new THREE.Mesh(frameGeo, matOttomanWindowFrame);
+          fMesh.position.set(wx, wy, frontZ);
+          const gMesh = new THREE.Mesh(winGeo, matWindowGlow);
+          gMesh.position.set(wx, wy, frontZ + sideSign * 0.04);
+          portalGrp.add(fMesh, gMesh);
+        }
+      }
+
+      [-1, 1].forEach(sx => {
+        const lx = sx * (w * 0.5 + 0.12);
+        const sideCols = Math.max(2, cols - 1);
+        for (let c = 0; c < sideCols; c++) {
+          const lz = -d * 0.26 + (sideCols === 1 ? 0 : (c / (sideCols - 1)) * (d * 0.52));
+          const fSide = new THREE.Mesh(frameGeo, matOttomanWindowFrame);
+          fSide.rotation.y = Math.PI / 2;
+          fSide.position.set(lx, h * 0.56, lz);
+          const gSide = new THREE.Mesh(winGeo, matWindowGlow);
+          gSide.rotation.y = Math.PI / 2;
+          gSide.position.set(lx + sx * 0.04, h * 0.56, lz);
+          portalGrp.add(fSide, gSide);
+        }
+      });
+
+      targetGroup.add(portalGrp);
+    }
+
+    attachOttomanPortalAndWindows(topkapiGroup, { w: 54, h: 4.2, d: 43, yOffset: 8.45, doorSide: 'z', windowRows: 1, cols: 5 });
+    attachOttomanPortalAndWindows(sophiaGroup, { w: 34, h: 13.5, d: 38, yOffset: 0, doorSide: 'z', windowRows: 2, cols: 4 });
+    attachOttomanPortalAndWindows(slSanctuary, { w: 24, h: 14.5, d: 28, yOffset: -7.25, doorSide: 'z', windowRows: 2, cols: 4 });
+    attachOttomanPortalAndWindows(bazarGroup, { w: 34, h: 5.2, d: 28, yOffset: 0, doorSide: 'z', windowRows: 1, cols: 4 });
+    attachOttomanPortalAndWindows(sehzadeGroup, { w: 15, h: 8.8, d: 15, yOffset: 1.4, doorSide: 'z', windowRows: 2, cols: 3 });
+    attachOttomanPortalAndWindows(mihrimahGroup, { w: 14, h: 8.2, d: 14, yOffset: 0, doorSide: 'z', windowRows: 2, cols: 3 });
+    attachOttomanPortalAndWindows(hmLeft, { w: 10.5, h: 4.4, d: 10, yOffset: -2.2, doorSide: 'z', windowRows: 1, cols: 2 });
+    attachOttomanPortalAndWindows(hmRight, { w: 10.5, h: 4.4, d: 10, yOffset: -2.2, doorSide: 'z', windowRows: 1, cols: 2 });
+
+    function attachCylindricalTowerOpenings(targetGroup, opts = {}) {
+      const { rBottom = 2.9, rTop = 2.4, h = 11.5, yOffset = 2.4, rows = 2 } = opts;
+      const grp = new THREE.Group();
+      grp.position.y = yOffset;
+
+      const doorW = Math.min(1.35, rBottom * 0.48);
+      const doorH = Math.min(2.4, h * 0.24);
+      const doorY = doorH * 0.5;
+      const rDoor = THREE.MathUtils.lerp(rBottom, rTop, doorY / h) - 0.04;
+
+      const doorLeaf = new THREE.Mesh(trGeo(new THREE.BoxGeometry(doorW, doorH, 0.26)), matOttomanDoor);
+      doorLeaf.position.set(0, doorY, rDoor);
+      const archHood = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(doorW * 0.56, doorW * 0.56, 0.34, 12, 1, false, 0, Math.PI)), matOttomanArchTrim);
+      archHood.rotation.z = Math.PI / 2;
+      archHood.rotation.y = Math.PI / 2;
+      archHood.position.set(0, doorH + 0.08, rDoor + 0.02);
+      grp.add(doorLeaf, archHood);
+
+      const winW = Math.min(0.85, rTop * 0.34);
+      const winH = Math.min(1.25, h * 0.13);
+      const winGeo = trGeo(new THREE.BoxGeometry(winW, winH, 0.2));
+      const frameGeo = trGeo(new THREE.BoxGeometry(winW + 0.22, winH + 0.22, 0.14));
+
+      for (let r = 0; r < rows; r++) {
+        const fracY = rows === 1 ? 0.58 : (0.44 + r * 0.28);
+        const wy = h * fracY;
+        const rAtY = THREE.MathUtils.lerp(rBottom, rTop, fracY) - 0.03;
+        const angles = r % 2 === 0 ? [0, Math.PI / 2, Math.PI, -Math.PI / 2] : [Math.PI / 4, (3 * Math.PI) / 4, (-3 * Math.PI) / 4, -Math.PI / 4];
+        angles.forEach(ang => {
+          const wHolder = new THREE.Group();
+          wHolder.position.y = wy;
+          wHolder.rotation.y = ang;
+          const fMesh = new THREE.Mesh(frameGeo, matOttomanWindowFrame);
+          fMesh.position.z = rAtY;
+          const gMesh = new THREE.Mesh(winGeo, matWindowGlow);
+          gMesh.position.z = rAtY + 0.04;
+          wHolder.add(fMesh, gMesh);
+          grp.add(wHolder);
+        });
+      }
+      targetGroup.add(grp);
+    }
+
+    attachCylindricalTowerOpenings(kizGroup, { rBottom: 2.9, rTop: 2.4, h: 11.5, yOffset: 2.4, rows: 2 });
+    attachOttomanPortalAndWindows(askMosque, { w: 10, h: 5.6, d: 10, yOffset: -2.8, doorSide: 'z', windowRows: 1, cols: 2 });
+    attachCylindricalTowerOpenings(galataTower, { rBottom: 3.6, rTop: 3.2, h: 22, yOffset: 0, rows: 3 });
+
+    wallsGroup.children.forEach(ch => {
+      if (ch.geometry && ch.geometry.parameters && ch.geometry.parameters.width >= 7.5 && ch.geometry.parameters.height >= 12) {
+        attachOttomanPortalAndWindows(wallsGroup, {
+          w: ch.geometry.parameters.width,
+          h: ch.geometry.parameters.height,
+          d: ch.geometry.parameters.depth,
+          yOffset: 0,
+          doorSide: 'z',
+          windowRows: 1,
+          cols: 1
+        });
+      }
+    });
+
+    urbanGroup.children.forEach(ch => {
+      if (ch.isGroup && ch.children.length >= 3) {
+        attachOttomanPortalAndWindows(ch, { w: 9.6, h: 6.5, d: 9.6, yOffset: 0, doorSide: 'z', windowRows: 1, cols: 2 });
+      }
+    });
+
+    if (placedHouses > 0) {
+      const uWinGeo = trGeo(new THREE.BoxGeometry(0.62, 0.78, 0.14));
+      const uDoorGeo = trGeo(new THREE.BoxGeometry(0.76, 1.35, 0.18));
+      const uWinInst = new THREE.InstancedMesh(uWinGeo, matWindowGlow, placedHouses * 2);
+      const uDoorInst = new THREE.InstancedMesh(uDoorGeo, matOttomanDoor, placedHouses);
+      const mTmp = new THREE.Matrix4();
+      const posTmp = new THREE.Vector3();
+      const quatTmp = new THREE.Quaternion();
+      const sclTmp = new THREE.Vector3();
+      const eulTmp = new THREE.Euler();
+
+      for (let i = 0; i < placedHouses; i++) {
+        timberInst.getMatrixAt(i, mTmp);
+        mTmp.decompose(posTmp, quatTmp, sclTmp);
+        eulTmp.setFromQuaternion(quatTmp);
+
+        const fwdX = Math.sin(eulTmp.y);
+        const fwdZ = Math.cos(eulTmp.y);
+        const sideX = Math.cos(eulTmp.y);
+        const sideZ = -Math.sin(eulTmp.y);
+
+        const doorDist = sclTmp.z * 0.5 + 0.08;
+        dummy.position.set(
+          posTmp.x + fwdX * doorDist,
+          posTmp.y - sclTmp.y * 0.5 + 0.68,
+          posTmp.z + fwdZ * doorDist
+        );
+        dummy.rotation.copy(eulTmp);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        uDoorInst.setMatrixAt(i, dummy.matrix);
+
+        [-0.28, 0.28].forEach((offsetFrac, wIdx) => {
+          const sx = offsetFrac * sclTmp.x;
+          dummy.position.set(
+            posTmp.x + fwdX * doorDist + sideX * sx,
+            posTmp.y + sclTmp.y * 0.12,
+            posTmp.z + fwdZ * doorDist + sideZ * sx
+          );
+          dummy.rotation.copy(eulTmp);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          uWinInst.setMatrixAt(i * 2 + wIdx, dummy.matrix);
+        });
+      }
+      urbanGroup.add(uWinInst, uDoorInst);
+    }
+
+    const wakeTrails = [];
+    const anchoredBoats = [];
+
+    function addWakeToVessel(vObj, isLarge = false) {
+      if (!vObj || !vObj.mesh) return;
+      const wakeGeo = trGeo(new THREE.PlaneGeometry(isLarge ? 3.2 : 1.35, isLarge ? 11.0 : 4.6));
+      wakeGeo.rotateX(-Math.PI / 2);
+      const wakeMesh = new THREE.Mesh(wakeGeo, matWakeFoam);
+      wakeMesh.position.y = 0.04;
+      scene.add(wakeMesh);
+      wakeTrails.push({ vessel: vObj, wake: wakeMesh, zOffset: isLarge ? -7.5 : -3.4 });
+    }
+
+    vessels.forEach((v, idx) => addWakeToVessel(v, idx >= 8));
+
+    function buildTriangularSailGalley(sailHex, trimHex) {
+      const g = new THREE.Group();
+      const hull = new THREE.Mesh(trGeo(new THREE.BoxGeometry(3.0, 1.45, 14.5)), matTimberDark);
+      hull.position.y = 0.72;
+      hull.castShadow = !isMobile;
+      g.add(hull);
+
+      const mast = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.15, 0.22, 10.5, 8)), matTimberLight);
+      mast.position.set(0, 5.6, 0.5);
+      g.add(mast);
+
+      const triShape = new THREE.Shape();
+      triShape.moveTo(-3.6, 0);
+      triShape.lineTo(3.8, 1.2);
+      triShape.lineTo(0.4, 6.2);
+      triShape.closePath();
+      const triGeo = trGeo(new THREE.ShapeGeometry(triShape));
+      const sailMat = trMat(new THREE.MeshStandardMaterial({
+        color: sailHex, side: THREE.DoubleSide, roughness: 0.76
+      }));
+      const sail = new THREE.Mesh(triGeo, sailMat);
+      sail.position.set(0.12, 4.2, 0.5);
+      sail.rotation.y = Math.PI / 2;
+      sail.castShadow = !isMobile;
+      g.add(sail);
+
+      const pennant = new THREE.Mesh(
+        trGeo(new THREE.BoxGeometry(0.14, 0.45, 1.8)),
+        trMat(new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.6 }))
+      );
+      pennant.position.set(0, 10.6, -0.3);
+      g.add(pennant);
+
+      return g;
+    }
+
+    const crossingRoutes = [
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(46, 0.08, -64),
+        new THREE.Vector3(24, 0.08, -86),
+        new THREE.Vector3(-4, 0.08, -106)
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(122, 0.08, -36),
+        new THREE.Vector3(154, 0.08, -42),
+        new THREE.Vector3(198, 0.08, -32)
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(62, 0.08, -104),
+        new THREE.Vector3(128, 0.08, -76),
+        new THREE.Vector3(196, 0.08, -48)
+      ])
+    ];
+
+    const crossingBoats = [];
+    for (let i = 0; i < 9; i++) {
+      const bMesh = buildCaïque(caiqueColors[i % caiqueColors.length]);
+      scene.add(bMesh);
+      const wGeo = trGeo(new THREE.PlaneGeometry(1.25, 4.2));
+      wGeo.rotateX(-Math.PI / 2);
+      const wMesh = new THREE.Mesh(wGeo, matWakeFoam);
+      wMesh.position.y = 0.04;
+      scene.add(wMesh);
+      crossingBoats.push({
+        mesh: bMesh,
+        wake: wMesh,
+        curve: crossingRoutes[i % crossingRoutes.length],
+        u: (i * 0.27) % 1,
+        dir: i % 2 === 0 ? 1 : -1,
+        speed: 0.045 + (i % 3) * 0.012,
+        phase: i * 1.4
+      });
+    }
+
+    const bosphorusGalleyRoute = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(152, 0.08, 128),
+      new THREE.Vector3(186, 0.08, 42),
+      new THREE.Vector3(196, 0.08, -56),
+      new THREE.Vector3(154, 0.08, -124),
+      new THREE.Vector3(82, 0.08, -156)
+    ]);
+
+    const triangularGalleys = [];
+    for (let gIdx = 0; gIdx < 3; gIdx++) {
+      const tgMesh = buildTriangularSailGalley(
+        gIdx === 0 ? '#f6efe0' : (gIdx === 1 ? '#e8d7b7' : '#efe5cf'),
+        gIdx === 0 ? '#991b1b' : '#1e4d3b'
+      );
+      scene.add(tgMesh);
+      const tgWakeGeo = trGeo(new THREE.PlaneGeometry(3.4, 11.5));
+      tgWakeGeo.rotateX(-Math.PI / 2);
+      const tgWake = new THREE.Mesh(tgWakeGeo, matWakeFoam);
+      tgWake.position.y = 0.04;
+      scene.add(tgWake);
+      triangularGalleys.push({
+        mesh: tgMesh,
+        wake: tgWake,
+        u: gIdx / 3,
+        speed: 0.022,
+        phase: gIdx * 2.1
+      });
+    }
+
+    const anchorSpots = [
+      { x: 64, z: -69, rotY: 0.45 },
+      { x: 2,  z: -71, rotY: -0.35 },
+      { x: -64, z: -68, rotY: 0.25 },
+      { x: 146, z: -12, rotY: 1.1 }
+    ];
+    anchorSpots.forEach((sp, idx) => {
+      const ab = buildCaïque(caiqueColors[(idx + 1) % caiqueColors.length]);
+      ab.position.set(sp.x, 0.06, sp.z);
+      ab.rotation.y = sp.rotY;
+      scene.add(ab);
+      anchoredBoats.push({ mesh: ab, baseY: 0.06, phase: idx * 1.7 });
+    });
+
+    const gullCount = isMobile ? 28 : 54;
+    const gullGeo = trGeo(new THREE.BoxGeometry(1.15, 0.12, 0.36));
+    const gullMat = trMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.6 }));
+    const gullInst = new THREE.InstancedMesh(gullGeo, gullMat, gullCount);
+    scene.add(gullInst);
+
+    const seagulls = [];
+    for (let i = 0; i < gullCount; i++) {
+      const aroundTower = i < Math.floor(gullCount * 0.55);
+      seagulls.push({
+        aroundTower,
+        centerX: aroundTower ? 174 : (20 + (i % 5) * 34),
+        centerZ: aroundTower ? -56 : (-78 + (i % 3) * 12),
+        radius: aroundTower ? (10 + (i % 6) * 4.2) : (14 + (i % 5) * 4.5),
+        alt: aroundTower ? (13 + (i % 5) * 2.4) : (6.5 + (i % 4) * 2.1),
+        angle: (i / gullCount) * Math.PI * 4,
+        speed: (aroundTower ? 0.52 : 0.44) + (i % 4) * 0.08,
+        flapPhase: i * 1.35
+      });
+    }
+
+    const selamlikCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(84, getTerrainY(84, 22), 22),
+      new THREE.Vector3(68, getTerrainY(68, 26), 26),
+      new THREE.Vector3(56, getTerrainY(56, 28), 28)
+    ]);
+
+    const sultanGroup = new THREE.Group();
+    const horseBody = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.95, 0.88, 2.1)), matTimberDark);
+    horseBody.position.y = 1.25;
+    horseBody.castShadow = !isMobile;
+    const horseHead = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.38, 0.68, 0.45)), matTimberDark);
+    horseHead.position.set(0, 1.75, 1.05);
+    sultanGroup.add(horseBody, horseHead);
+
+    const sultanRider = createArticulatedOttoman({
+      robeColor: '#7f1d1d',
+      sashColor: '#eab308',
+      turbanColor: '#ffffff',
+      isJanissary: false,
+      scale: 1.15
+    });
+    sultanRider.root.position.set(0, 1.05, -0.05);
+    sultanGroup.add(sultanRider.root);
+    scene.add(sultanGroup);
+
+    const selamlikEscort = [];
+    for (let i = 0; i < 8; i++) {
+      const guard = createArticulatedOttoman({
+        robeColor: i % 2 === 0 ? '#1e3a5f' : '#14532d',
+        sashColor: '#eab308',
+        turbanColor: '#f8fafc',
+        isJanissary: true,
+        scale: 1.04
+      });
+      scene.add(guard.root);
+      selamlikEscort.push({
+        fig: guard,
+        offsetU: ((i - 3.5) * 0.08),
+        laneOffset: (i % 2 === 0 ? 1.8 : -1.8),
+        phase: i * 0.9
+      });
+    }
+
+    const stallSpots = [
+      { x: -12, z: 58, roofMat: matAwningTerracotta },
+      { x: 4,   z: 59, roofMat: matAwningCream },
+      { x: 20,  z: 58, roofMat: matAwningTerracotta }
+    ];
+    stallSpots.forEach(st => {
+      const sg = new THREE.Group();
+      sg.position.set(st.x, getTerrainY(st.x, st.z), st.z);
+      const canopy = new THREE.Mesh(trGeo(new THREE.BoxGeometry(6.2, 0.35, 4.2)), st.roofMat);
+      canopy.position.y = 2.6;
+      canopy.rotation.x = 0.14;
+      canopy.castShadow = !isMobile;
+      const counter = new THREE.Mesh(trGeo(new THREE.BoxGeometry(5.6, 1.05, 1.6)), matTimberLight);
+      counter.position.set(0, 0.52, 0.8);
+      sg.add(canopy, counter);
+      scene.add(sg);
+    });
+
+    const bazaarMerchants = [];
+    for (let m = 0; m < 6; m++) {
+      const merch = createArticulatedOttoman({
+        robeColor: figColors[m % figColors.length],
+        sashColor: '#d97706',
+        turbanColor: '#f5efe6',
+        isJanissary: false,
+        scale: 1.0
+      });
+      const baseX = -10 + m * 6.2;
+      const baseZ = 56.5;
+      merch.root.position.set(baseX, getTerrainY(baseX, baseZ), baseZ);
+      scene.add(merch.root);
+      bazaarMerchants.push({ fig: merch, baseX, baseZ, phase: m * 1.2 });
+    }
+
+    const kahvehaneSpots = [
+      { x: 24, z: 32 },
+      { x: -10, z: 22 }
+    ];
+    kahvehaneSpots.forEach((ks, idx) => {
+      const kg = new THREE.Group();
+      kg.position.set(ks.x, getTerrainY(ks.x, ks.z), ks.z);
+      const awning = new THREE.Mesh(
+        trGeo(new THREE.BoxGeometry(7.2, 0.3, 5.4)),
+        idx === 0 ? matAwningCream : matAwningTerracotta
+      );
+      awning.position.y = 2.5;
+      awning.castShadow = !isMobile;
+      const carpet = new THREE.Mesh(trGeo(new THREE.BoxGeometry(6.4, 0.12, 4.6)), matCarpetRed);
+      carpet.position.y = 0.06;
+      kg.add(awning, carpet);
+
+      for (let g = -1; g <= 1; g += 2) {
+        const seated = createArticulatedOttoman({
+          robeColor: g > 0 ? '#1e3a5f' : '#14532d',
+          sashColor: '#ca8a04',
+          turbanColor: '#f8fafc',
+          scale: 0.95
+        });
+        seated.root.position.set(g * 1.4, -0.18, 0);
+        seated.root.rotation.y = g > 0 ? -Math.PI / 2 : Math.PI / 2;
+        kg.add(seated.root);
+      }
+      scene.add(kg);
+    });
+
+    const sadirvanSpots = [
+      { parent: suleyGroup, x: -14, y: 2.2, z: 0 },
+      { parent: sehzadeGroup, x: 0, y: 1.4, z: 0 }
+    ];
+    sadirvanSpots.forEach(sd => {
+      const sGrp = new THREE.Group();
+      sGrp.position.set(sd.x, sd.y, sd.z);
+      const basin = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(2.2, 2.4, 1.1, 10)), matMarble);
+      basin.position.y = 0.55;
+      const sDome = createDome(2.1, 0.55, matLeadDome, 12);
+      sDome.position.y = 2.6;
+      sGrp.add(basin, sDome);
+      sd.parent.add(sGrp);
+    });
+
+    // Fumaça agora nasce diretamente sobre as chaminés do Hamam (68, y, 48) e da cozinha do Imaret (-18, y, 12)
+    const smokeOrigins = [
+      new THREE.Vector3(-18, getTerrainY(-18, 12) + 6.5, 12),
+      new THREE.Vector3(hamamX, hamamGroundY + 5.2, hamamZ)
+    ];
+    const smokePuffs = [];
+    smokeOrigins.forEach((origPt, oIdx) => {
+      for (let p = 0; p < 5; p++) {
+        const puff = new THREE.Mesh(trGeo(new THREE.SphereGeometry(0.95 + p * 0.28, 8, 8)), matSmokePlume);
+        puff.position.copy(origPt);
+        scene.add(puff);
+        smokePuffs.push({
+          mesh: puff,
+          origin: origPt.clone(),
+          u: p / 5,
+          speed: 0.16 + oIdx * 0.03,
+          driftPhase: p * 1.4 + oIdx
+        });
+      }
+    });
+
+    const sipahiRiders = [];
+    for (let r = 0; r < 3; r++) {
+      const rg = new THREE.Group();
+      const hMesh = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.88, 0.82, 1.95)), matTimberLight);
+      hMesh.position.y = 1.18;
+      hMesh.castShadow = !isMobile;
+      rg.add(hMesh);
+
+      const rider = createArticulatedOttoman({
+        robeColor: r === 0 ? '#7f1d1d' : '#14532d',
+        sashColor: '#f59e0b',
+        turbanColor: '#fef3c7',
+        scale: 1.05
+      });
+      rider.root.position.set(0, 1.0, 0);
+      rg.add(rider.root);
+
+      const lance = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6)), matTimberDark);
+      lance.rotation.x = Math.PI / 2.4;
+      lance.position.set(0.45, 1.9, 0.5);
+      rg.add(lance);
+
+      scene.add(rg);
+      sipahiRiders.push({
+        group: rg,
+        rider,
+        phase: r * 2.1,
+        laneZ: 59 + r * 2.8,
+        speed: 0.78 + r * 0.12
+      });
+    }
+
+    const torches = [];
+    const torchLocations = [
+      new THREE.Vector3(-168, 19.5, 4),
+      new THREE.Vector3(-168, 19.5, 67),
+      new THREE.Vector3(81, 18.2, 16)
+    ];
+    torchLocations.forEach((tp, tIdx) => {
+      const tMesh = new THREE.Mesh(trGeo(new THREE.ConeGeometry(0.42, 1.05, 7)), matTorchFlame);
+      tMesh.position.copy(tp);
+      scene.add(tMesh);
+      torches.push({ mesh: tMesh, phase: tIdx * 1.7 });
+    });
+
+    const mahyaBulbs = [];
+    function addMahyaSpan(pA, pB, count = 9) {
+      for (let i = 1; i <= count; i++) {
+        const t = i / (count + 1);
+        const sag = Math.sin(t * Math.PI) * 2.4;
+        const bx = THREE.MathUtils.lerp(pA.x, pB.x, t);
+        const by = THREE.MathUtils.lerp(pA.y, pB.y, t) - sag;
+        const bz = THREE.MathUtils.lerp(pA.z, pB.z, t);
+        const bulb = new THREE.Mesh(trGeo(new THREE.SphereGeometry(0.32, 8, 8)), matMahyaLight);
+        bulb.position.set(bx, by, bz);
+        scene.add(bulb);
+        mahyaBulbs.push(bulb);
+      }
+    }
+
+    addMahyaSpan(new THREE.Vector3(-34, 36, -21.5), new THREE.Vector3(-11, 38, -21.5), 9);
+    addMahyaSpan(new THREE.Vector3(7.5, 29, -22.5), new THREE.Vector3(24.5, 29, -22.5), 7);
+    addMahyaSpan(new THREE.Vector3(-64, 28, 42.5), new THREE.Vector3(-56.2, 28, 42.5), 5);
+
+    // =========================================================================
+    // 7D. EXPANSÃO DE VIDA COTIDIANA DO SÉCULO XVI
+    // =========================================================================
+    function createOttomanWoman(opts = {}) {
+      const {
+        feraceColor = '#2b4c59',
+        trimColor = '#d4a359',
+        veilColor = '#f7f3ea',
+        carryingBasket = false,
+        scale = 0.98
+      } = opts;
+
+      const root = new THREE.Group();
+      root.scale.setScalar(scale);
+
+      const feraceMat = trMat(new THREE.MeshStandardMaterial({ color: feraceColor, roughness: 0.8 }));
+      const trimMat = trMat(new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.6 }));
+      const veilMat = trMat(new THREE.MeshStandardMaterial({ color: veilColor, roughness: 0.72 }));
+      const skinMat = trMat(new THREE.MeshStandardMaterial({ color: '#cfa078', roughness: 0.72 }));
+
+      const pelvis = new THREE.Group();
+      pelvis.position.y = 0.64;
+      root.add(pelvis);
+
+      const cloak = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.21, 0.36, 1.08, 10)), feraceMat);
+      cloak.position.y = -0.02;
+      cloak.castShadow = !isMobile;
+      pelvis.add(cloak);
+
+      const belt = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.23, 0.24, 0.09, 10)), trimMat);
+      belt.position.y = 0.16;
+      pelvis.add(belt);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 0.62;
+      pelvis.add(headGroup);
+
+      const face = new THREE.Mesh(trGeo(new THREE.SphereGeometry(0.16, 10, 8)), skinMat);
+      headGroup.add(face);
+
+      const veil = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.17, 0.25, 0.42, 10)), veilMat);
+      veil.position.y = 0.02;
+      headGroup.add(veil);
+
+      function makeArm(x) {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, 0.42, 0);
+        const sleeve = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.065, 0.055, 0.34, 8)), feraceMat);
+        sleeve.position.y = -0.17;
+        pivot.add(sleeve);
+        return pivot;
+      }
+
+      const leftShoulder = makeArm(0.27);
+      const rightShoulder = makeArm(-0.27);
+      pelvis.add(leftShoulder, rightShoulder);
+
+      if (carryingBasket) {
+        const basket = new THREE.Mesh(
+          trGeo(new THREE.CylinderGeometry(0.16, 0.11, 0.18, 8)),
+          matTimberLight
+        );
+        basket.position.set(0.32, 0.08, 0.14);
+        pelvis.add(basket);
+      }
+
+      return { root, pelvis, headGroup, leftShoulder, rightShoulder };
+    }
+
+    const extraStreetRoutes = [
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-82, getTerrainY(-82, -57), -57),
+        new THREE.Vector3(-42, getTerrainY(-42, -57), -57),
+        new THREE.Vector3(6,   getTerrainY(6, -57),   -57),
+        new THREE.Vector3(56,  getTerrainY(56, -57),  -57)
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-12, getTerrainY(-12, 34), 34),
+        new THREE.Vector3(-18, getTerrainY(-18, 22), 22),
+        new THREE.Vector3(-24, getTerrainY(-24, 14), 14),
+        new THREE.Vector3(-34, getTerrainY(-34, 16), 16)
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(24, getTerrainY(24, 54), 54),
+        new THREE.Vector3(44, getTerrainY(44, 52), 52),
+        new THREE.Vector3(64, getTerrainY(64, 54), 54),
+        new THREE.Vector3(78, getTerrainY(78, 52), 52)
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-135, getTerrainY(-135, 34), 34),
+        new THREE.Vector3(-106, getTerrainY(-106, 42), 42),
+        new THREE.Vector3(-78,  getTerrainY(-78, 46),  46),
+        new THREE.Vector3(-48,  getTerrainY(-48, 52),  52)
+      ])
+    ];
+
+    const extraWalkers = [];
+    const maleWardrobe = [
+      { robe: '#1e3a5f', sash: '#d97706', turban: '#f8fafc', jan: false },
+      { robe: '#7c2d12', sash: '#eab308', turban: '#fef3c7', jan: false },
+      { robe: '#14532d', sash: '#b91c1c', turban: '#f8fafc', jan: true  },
+      { robe: '#3b2f2f', sash: '#ca8a04', turban: '#e7e5e4', jan: false },
+      { robe: '#581c87', sash: '#f59e0b', turban: '#fafaf9', jan: false }
+    ];
+    const femaleWardrobe = [
+      { ferace: '#1e3a5f', trim: '#eab308', veil: '#f8fafc', basket: true  },
+      { ferace: '#3f6212', trim: '#d97706', veil: '#fafaf9', basket: false },
+      { ferace: '#7f1d1d', trim: '#f59e0b', veil: '#f5efe6', basket: true  },
+      { ferace: '#334155', trim: '#cbd5e1', veil: '#ffffff', basket: false }
+    ];
+
+    const totalExtraPeople = isMobile ? 22 : 42;
+    for (let i = 0; i < totalExtraPeople; i++) {
+      const isWoman = i % 3 === 1;
+      const route = extraStreetRoutes[i % extraStreetRoutes.length];
+      const laneOffset = ((i % 5) - 2) * 1.15;
+
+      if (isWoman) {
+        const fw = femaleWardrobe[i % femaleWardrobe.length];
+        const wom = createOttomanWoman({
+          feraceColor: fw.ferace,
+          trimColor: fw.trim,
+          veilColor: fw.veil,
+          carryingBasket: fw.basket,
+          scale: 0.96 + (i % 3) * 0.03
+        });
+        scene.add(wom.root);
+        extraWalkers.push({
+          type: 'woman',
+          actor: wom,
+          curve: route,
+          u: (i * 0.17) % 1,
+          dir: i % 2 === 0 ? 1 : -1,
+          speed: 0.018 + (i % 4) * 0.004,
+          laneOffset,
+          phase: i * 0.85
+        });
+      } else {
+        const mw = maleWardrobe[i % maleWardrobe.length];
+        const man = createArticulatedOttoman({
+          robeColor: mw.robe,
+          sashColor: mw.sash,
+          turbanColor: mw.turban,
+          isJanissary: mw.jan,
+          scale: 1.0 + (i % 3) * 0.03
+        });
+        scene.add(man.root);
+        extraWalkers.push({
+          type: 'man',
+          actor: man,
+          curve: route,
+          u: (i * 0.13) % 1,
+          dir: i % 2 === 0 ? 1 : -1,
+          speed: 0.022 + (i % 4) * 0.004,
+          laneOffset,
+          phase: i * 0.95
+        });
+      }
+    }
+
+    const animatedArtisans = [];
+    const esnafGuilds = [
+      { name: 'Ourives',     x: -6,  z: 58.5, awning: matAwningCream,      accent: '#facc15', prop: 'gold'    },
+      { name: 'Tecelões',    x: 2,   z: 58.5, awning: matAwningTerracotta, accent: '#dc2626', prop: 'silk'    },
+      { name: 'Ceramistas',  x: 10,  z: 58.5, awning: matAwningCream,      accent: '#0284c7', prop: 'ceramic' },
+      { name: 'Especiarias', x: 18,  z: 58.5, awning: matAwningTerracotta, accent: '#ea580c', prop: 'spices'  },
+      { name: 'Tapetes',     x: 26,  z: 58.5, awning: matAwningCream,      accent: '#991b1b', prop: 'carpet'  },
+      { name: 'Ferreiros',   x: -44, z: -58,  awning: matAwningTerracotta, accent: '#475569', prop: 'smith'   },
+      { name: 'Curtidores',  x: -54, z: -58,  awning: matAwningCream,      accent: '#92400e', prop: 'leather' },
+      { name: 'Porto Corno de Ouro', x: 12, z: -59, awning: matAwningTerracotta, accent: '#b45309', prop: 'port' }
+    ];
+
+    esnafGuilds.forEach((eg, idx) => {
+      const gy = getTerrainY(eg.x, eg.z);
+      const grp = new THREE.Group();
+      grp.position.set(eg.x, gy, eg.z);
+
+      const canopy = new THREE.Mesh(trGeo(new THREE.BoxGeometry(5.2, 0.28, 3.6)), eg.awning);
+      canopy.position.set(0, 2.45, 0);
+      canopy.rotation.x = 0.12;
+      canopy.castShadow = !isMobile;
+      grp.add(canopy);
+
+      const bench = new THREE.Mesh(trGeo(new THREE.BoxGeometry(4.6, 0.92, 1.3)), matTimberLight);
+      bench.position.set(0, 0.46, 0.65);
+      grp.add(bench);
+
+      const propMat = trMat(new THREE.MeshStandardMaterial({
+        color: eg.accent,
+        roughness: eg.prop === 'gold' ? 0.25 : 0.72,
+        metalness: eg.prop === 'gold' ? 0.85 : 0.05
+      }));
+
+      if (eg.prop === 'carpet' || eg.prop === 'silk' || eg.prop === 'leather') {
+        for (let r = -1; r <= 1; r++) {
+          const roll = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.22, 0.22, 1.8, 8)), propMat);
+          roll.rotation.z = Math.PI / 2;
+          roll.position.set(r * 1.1, 1.12, 0.65);
+          grp.add(roll);
+        }
+      } else if (eg.prop === 'ceramic' || eg.prop === 'spices') {
+        for (let k = -2; k <= 2; k++) {
+          const jar = new THREE.Mesh(
+            eg.prop === 'ceramic'
+              ? trGeo(new THREE.CylinderGeometry(0.22, 0.16, 0.48, 8))
+              : trGeo(new THREE.ConeGeometry(0.28, 0.44, 8)),
+            propMat
+          );
+          jar.position.set(k * 0.72, 1.14, 0.65);
+          grp.add(jar);
+        }
+      } else if (eg.prop === 'smith') {
+        const anvil = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.85, 0.55, 0.45)), propMat);
+        anvil.position.set(0, 1.18, 0.65);
+        const ember = new THREE.Mesh(trGeo(new THREE.SphereGeometry(0.26, 8, 8)), matTorchFlame);
+        ember.position.set(-1.3, 1.05, 0.65);
+        grp.add(anvil, ember);
+      } else {
+        for (let b = -1; b <= 1; b++) {
+          const crate = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.75, 0.52, 0.65)), propMat);
+          crate.position.set(b * 1.1, 1.18, 0.65);
+          grp.add(crate);
+        }
+      }
+
+      const master = createArticulatedOttoman({
+        robeColor: idx % 2 === 0 ? '#78350f' : '#1e3a5f',
+        sashColor: '#eab308',
+        turbanColor: '#f8fafc',
+        scale: 1.0
+      });
+      master.root.position.set(0, 0, -0.35);
+      grp.add(master.root);
+      animatedArtisans.push({ fig: master, phase: idx * 1.3 });
+
+      scene.add(grp);
+    });
+
+    const coffeehouses = [
+      { x: 18,  z: 24, awning: matAwningCream },
+      { x: -16, z: 14, awning: matAwningTerracotta },
+      { x: 54,  z: 55, awning: matAwningCream }
+    ];
+    const chessPlayers = [];
+
+    coffeehouses.forEach((cf, idx) => {
+      const cy = getTerrainY(cf.x, cf.z);
+      const kg = new THREE.Group();
+      kg.position.set(cf.x, cy, cf.z);
+
+      const roof = new THREE.Mesh(trGeo(new THREE.BoxGeometry(8.2, 0.3, 6.2)), cf.awning);
+      roof.position.y = 2.65;
+      roof.castShadow = !isMobile;
+      kg.add(roof);
+
+      const carpet = new THREE.Mesh(trGeo(new THREE.BoxGeometry(7.4, 0.1, 5.4)), matCarpetRed);
+      carpet.position.y = 0.05;
+      kg.add(carpet);
+
+      const table = new THREE.Mesh(trGeo(new THREE.BoxGeometry(1.4, 0.52, 1.4)), matTimberDark);
+      table.position.set(-1.4, 0.26, 0);
+      const board = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.68, 0.06, 0.68)), matMarble);
+      board.position.set(-1.4, 0.55, 0);
+      kg.add(table, board);
+
+      [-1, 1].forEach(side => {
+        const player = createArticulatedOttoman({
+          robeColor: side > 0 ? '#14532d' : '#7f1d1d',
+          sashColor: '#eab308',
+          turbanColor: '#f8fafc',
+          scale: 0.94
+        });
+        player.root.position.set(-1.4 + side * 0.95, -0.18, 0);
+        player.root.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        kg.add(player.root);
+        chessPlayers.push({ fig: player, side, phase: idx * 1.7 + side });
+      });
+
+      for (let p = 0; p < 3; p++) {
+        const ang = (p / 3) * Math.PI * 2;
+        const debater = createArticulatedOttoman({
+          robeColor: p === 0 ? '#1e3a5f' : (p === 1 ? '#581c87' : '#78350f'),
+          sashColor: '#f59e0b',
+          turbanColor: '#fafaf9',
+          scale: 0.95
+        });
+        debater.root.position.set(1.8 + Math.cos(ang) * 1.1, -0.16, Math.sin(ang) * 1.1);
+        debater.root.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang));
+        kg.add(debater.root);
+        chessPlayers.push({ fig: debater, side: 1, phase: idx * 2.1 + p });
+      }
+
+      scene.add(kg);
+    });
+
+    // Entrada movimentada dos Banhos de Roxelana (Hammam): ala masculina e feminina na nova posição
+    [
+      { x: hamamX - 5.8, z: hamamZ + 6.3, isWoman: false },
+      { x: hamamX + 5.8, z: hamamZ + 6.3, isWoman: true  }
+    ].forEach((hmEntry) => {
+      const hy = getTerrainY(hmEntry.x, hmEntry.z);
+      for (let k = 0; k < 2; k++) {
+        const px = hmEntry.x + (k - 0.5) * 1.4;
+        if (hmEntry.isWoman) {
+          const wGuest = createOttomanWoman({
+            feraceColor: k === 0 ? '#1e3a5f' : '#7f1d1d',
+            trimColor: '#eab308',
+            veilColor: '#ffffff',
+            carryingBasket: true
+          });
+          wGuest.root.position.set(px, hy, hmEntry.z);
+          wGuest.root.rotation.y = Math.PI;
+          scene.add(wGuest.root);
+        } else {
+          const mGuest = createArticulatedOttoman({
+            robeColor: k === 0 ? '#14532d' : '#1e3a5f',
+            sashColor: '#d97706',
+            turbanColor: '#f8fafc'
+          });
+          mGuest.root.position.set(px, hy, hmEntry.z);
+          mGuest.root.rotation.y = Math.PI;
+          scene.add(mGuest.root);
+        }
+      }
+    });
+
+    const domesticWeavers = [];
+    const domesticCourtyards = [
+      { x: -52, z: 36 },
+      { x: 30,  z: 8  }
+    ];
+
+    domesticCourtyards.forEach((dc, idx) => {
+      const dy = getTerrainY(dc.x, dc.z);
+      const cg = new THREE.Group();
+      cg.position.set(dc.x, dy, dc.z);
+
+      const rug = new THREE.Mesh(trGeo(new THREE.BoxGeometry(6.6, 0.1, 5.2)), matCarpetRed);
+      rug.position.y = 0.05;
+      cg.add(rug);
+
+      const loomFrame = new THREE.Mesh(trGeo(new THREE.BoxGeometry(1.8, 1.75, 0.24)), matTimberDark);
+      loomFrame.position.set(-1.3, 0.9, -0.6);
+      const wovenCloth = new THREE.Mesh(
+        trGeo(new THREE.BoxGeometry(1.35, 1.25, 0.08)),
+        trMat(new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.75 }))
+      );
+      wovenCloth.position.set(-1.3, 0.92, -0.58);
+      cg.add(loomFrame, wovenCloth);
+
+      const weaver = createOttomanWoman({
+        feraceColor: '#2b4c59',
+        trimColor: '#eab308',
+        veilColor: '#fafaf9',
+        scale: 0.96
+      });
+      weaver.root.position.set(-1.3, -0.14, 0.35);
+      weaver.root.rotation.y = Math.PI;
+      cg.add(weaver.root);
+      domesticWeavers.push({ fig: weaver, phase: idx * 1.5 });
+
+      const embroiderer = createOttomanWoman({
+        feraceColor: '#581c87',
+        trimColor: '#f59e0b',
+        veilColor: '#f8fafc',
+        carryingBasket: true,
+        scale: 0.96
+      });
+      embroiderer.root.position.set(1.1, -0.14, 0.2);
+      embroiderer.root.rotation.y = -Math.PI * 0.4;
+      cg.add(embroiderer.root);
+
+      const child = createArticulatedOttoman({
+        robeColor: '#047857',
+        sashColor: '#facc15',
+        turbanColor: '#fef3c7',
+        scale: 0.62
+      });
+      child.root.position.set(1.9, 0, 1.3);
+      cg.add(child.root);
+
+      scene.add(cg);
+    });
+
+    const elitePatron = createOttomanWoman({
+      feraceColor: '#6b21a8',
+      trimColor: '#facc15',
+      veilColor: '#ffffff',
+      scale: 1.02
+    });
+    elitePatron.root.position.set(-53, getTerrainY(-53, 55), 55);
+    elitePatron.root.rotation.y = -Math.PI * 0.6;
+    scene.add(elitePatron.root);
+
+    const imaretX = -46;
+    const imaretZ = 14;
+    const imaretY = getTerrainY(imaretX, imaretZ);
+    const imaretGroup = new THREE.Group();
+    imaretGroup.position.set(imaretX, imaretY, imaretZ);
+
+    const imaretCanopy = new THREE.Mesh(trGeo(new THREE.BoxGeometry(8.5, 0.3, 5.2)), matAwningCream);
+    imaretCanopy.position.y = 2.6;
+    imaretCanopy.castShadow = !isMobile;
+    imaretGroup.add(imaretCanopy);
+
+    const copperMat = trMat(new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.35, metalness: 0.78 }));
+    [-1.6, 1.6].forEach((cx, cIdx) => {
+      const cauldron = new THREE.Mesh(trGeo(new THREE.CylinderGeometry(0.68, 0.52, 0.78, 12)), copperMat);
+      cauldron.position.set(cx, 0.39, -0.6);
+      const soupTop = new THREE.Mesh(
+        trGeo(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 12)),
+        trMat(new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.3 }))
+      );
+      soupTop.position.set(cx, 0.77, -0.6);
+      imaretGroup.add(cauldron, soupTop);
+
+      const cook = createArticulatedOttoman({
+        robeColor: '#f5f5f4',
+        sashColor: '#b45309',
+        turbanColor: '#ffffff',
+        scale: 0.98
+      });
+      cook.root.position.set(cx, 0, -1.55);
+      imaretGroup.add(cook.root);
+      animatedArtisans.push({ fig: cook, phase: 4.2 + cIdx });
+    });
+
+    for (let q = 0; q < 4; q++) {
+      const citizen = q % 2 === 0
+        ? createArticulatedOttoman({ robeColor: '#57534e', sashColor: '#a16207', turbanColor: '#e7e5e4', scale: 0.96 })
+        : createOttomanWoman({ feraceColor: '#374151', trimColor: '#d97706', veilColor: '#f5f5f4', carryingBasket: true, scale: 0.94 });
+      citizen.root.position.set(-1.6 + q * 1.15, 0, 1.15);
+      citizen.root.rotation.y = Math.PI;
+      imaretGroup.add(citizen.root);
+    }
+
+    const cesme = new THREE.Mesh(trGeo(new THREE.BoxGeometry(2.2, 2.6, 1.4)), matMarble);
+    cesme.position.set(5.4, 1.3, 0);
+    const cesmeBasin = new THREE.Mesh(trGeo(new THREE.BoxGeometry(2.5, 0.55, 1.9)), matLimestone);
+    cesmeBasin.position.set(5.4, 0.28, 0.35);
+    imaretGroup.add(cesme, cesmeBasin);
+    scene.add(imaretGroup);
+
+    const hipoShowY = getTerrainY(50, 62);
+    const showGroup = new THREE.Group();
+    showGroup.position.set(50, hipoShowY, 62);
+
+    const stageBooth = new THREE.Mesh(trGeo(new THREE.BoxGeometry(4.4, 2.8, 2.6)), matAwningTerracotta);
+    stageBooth.position.set(0, 1.4, -2.6);
+    stageBooth.castShadow = !isMobile;
+    showGroup.add(stageBooth);
+
+    const karagozScreen = new THREE.Mesh(
+      trGeo(new THREE.PlaneGeometry(2.5, 1.45)),
+      trMat(new THREE.MeshStandardMaterial({
+        color: '#fef08a',
+        emissive: '#f59e0b',
+        emissiveIntensity: 1.35,
+        side: THREE.DoubleSide
+      }))
+    );
+    karagozScreen.position.set(0, 1.65, -1.28);
+    showGroup.add(karagozScreen);
+
+    const shadowMat = trMat(new THREE.MeshBasicMaterial({ color: '#1c1917' }));
+    const puppetKaragoz = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.36, 0.72, 0.04)), shadowMat);
+    puppetKaragoz.position.set(-0.45, 1.55, -1.25);
+    const puppetHacivat = new THREE.Mesh(trGeo(new THREE.BoxGeometry(0.34, 0.76, 0.04)), shadowMat);
+    puppetHacivat.position.set(0.45, 1.55, -1.25);
+    showGroup.add(puppetKaragoz, puppetHacivat);
+
+    const performers = [];
+    [-3.1, 3.1].forEach((px, pIdx) => {
+      const artist = createArticulatedOttoman({
+        robeColor: pIdx === 0 ? '#991b1b' : '#1e3a5f',
+        sashColor: '#facc15',
+        turbanColor: '#ffffff',
+        scale: 1.02
+      });
+      artist.root.position.set(px, 0, -1.6);
+      showGroup.add(artist.root);
+      performers.push({ fig: artist, phase: pIdx * 2.0 });
+    });
+
+    const spectators = [];
+    for (let s = 0; s < 10; s++) {
+      const row = Math.floor(s / 5);
+      const col = s % 5;
+      const isFem = s % 3 === 0;
+      const spec = isFem
+        ? createOttomanWoman({ feraceColor: '#1e3a5f', trimColor: '#facc15', veilColor: '#ffffff', scale: 0.94 })
+        : createArticulatedOttoman({ robeColor: figColors[s % figColors.length], sashColor: '#eab308', turbanColor: '#f8fafc', scale: 0.96 });
+      spec.root.position.set(-3.4 + col * 1.7, isFem ? -0.14 : 0, 0.6 + row * 1.45);
+      spec.root.rotation.y = Math.PI;
+      showGroup.add(spec.root);
+      spectators.push({ fig: spec, phase: s * 0.7 });
+    }
+    scene.add(showGroup);
+
+    // =========================================================================
+    // 8. INTERFACE, ILUMINAÇÃO (MANHÃ / ENTARDECER / NOITE) E RÓTULOS 3D
+    // =========================================================================
+    const inspector = document.getElementById('inspector');
+    const inspTag = document.getElementById('insp-tag');
+    const inspTitle = document.getElementById('insp-title');
+    const inspDesc = document.getElementById('insp-desc');
+    const inspArch = document.getElementById('insp-architect');
+    let selectedLandmarkId = null;
+    let targetCamPos = null;
+    let targetLookAt = null;
+
+    const cameraViews = {
+      overview: { cam: new THREE.Vector3(-235, 168, 225), target: new THREE.Vector3(-15, 8, 5) }
+    };
+    landmarks.forEach(lm => {
+      cameraViews[lm.id] = { cam: lm.camPos.clone(), target: lm.target.clone() };
+    });
+
+    function selectLandmark(id, moveCamera = true) {
+      const lm = landmarks.find(item => item.id === id);
+      if (!lm) return;
+      selectedLandmarkId = id;
+      inspTag.textContent = lm.tag;
+      inspTitle.textContent = lm.name;
+      inspDesc.textContent = lm.desc;
+      inspArch.textContent = lm.architect;
+      inspector.classList.add('visible');
+
+      document.querySelectorAll('[data-cam]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cam === id);
+      });
+
+      if (moveCamera && cameraViews[id]) {
+        targetCamPos = cameraViews[id].cam.clone();
+        targetLookAt = cameraViews[id].target.clone();
+      }
+    }
+
+    document.querySelectorAll('[data-cam]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = btn.dataset.cam;
+        if (key === 'overview') {
+          selectedLandmarkId = null;
+          inspector.classList.remove('visible');
+          document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === 'overview'));
+          targetCamPos = cameraViews.overview.cam.clone();
+          targetLookAt = cameraViews.overview.target.clone();
+        } else {
+          selectLandmark(key, true);
+        }
+      });
+    });
+
+    document.getElementById('btn-focus-current').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (selectedLandmarkId && cameraViews[selectedLandmarkId]) {
+        targetCamPos = cameraViews[selectedLandmarkId].cam.clone();
+        targetLookAt = cameraViews[selectedLandmarkId].target.clone();
+      }
+    });
+
+    document.getElementById('close-inspector').addEventListener('click', (e) => {
+      e.stopPropagation();
+      inspector.classList.remove('visible');
+    });
+
+    controls.addEventListener('start', () => {
+      targetCamPos = null;
+      targetLookAt = null;
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0, downY = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (e.target !== renderer.domElement) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 7) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const lmId = hits[0].object.userData.landmarkId;
+        if (lmId) selectLandmark(lmId, true);
+      }
+    });
+
+    const sunSlider = document.getElementById('sun-slider');
+    const clockDisplay = document.getElementById('clock-display');
+    const lightingButtons = document.querySelectorAll('[data-lighting]');
+
+    function setLightingBySlider(deg, activePreset = null) {
+      const clamped = Math.min(Math.max(Number(deg), 4), 176);
+      const rad = THREE.MathUtils.degToRad(clamped);
+      sunLight.position.set(Math.cos(rad) * 240, Math.sin(rad) * 215, 130);
+
+      const hours = 6 + (clamped / 180) * 16;
+      const hInt = Math.floor(hours);
+      const mInt = Math.floor((hours - hInt) * 60);
+      clockDisplay.textContent = `${String(hInt).padStart(2, '0')}:${String(mInt).padStart(2, '0')}`;
+
+      const isNight = hours >= 18.2 || hours < 6.5;
+      const isSunset = !isNight && (hours >= 16.2 || hours <= 7.8);
+
+      if (isNight) {
+        scene.background.set('#141c2b');
+        scene.fog.color.set('#141c2b');
+        sunLight.color.set('#9ec5ff');
+        sunLight.intensity = 0.42;
+        hemiLight.color.set('#7fa2d6');
+        hemiLight.groundColor.set('#28221c');
+        hemiLight.intensity = 0.42;
+        matMinaretLantern.emissiveIntensity = 2.4;
+        matWindowGlow.emissiveIntensity = 1.65;
+        matTorchFlame.emissiveIntensity = 2.3;
+        matMahyaLight.emissiveIntensity = 2.6;
+      } else if (isSunset) {
+        scene.background.set('#e8a87c');
+        scene.fog.color.set('#e8a87c');
+        sunLight.color.set('#ff9b54');
+        sunLight.intensity = 1.85;
+        hemiLight.color.set('#ffd2a6');
+        hemiLight.groundColor.set('#6e4b32');
+        hemiLight.intensity = 0.85;
+        matMinaretLantern.emissiveIntensity = 1.1;
+        matWindowGlow.emissiveIntensity = 0.55;
+        matTorchFlame.emissiveIntensity = 1.85;
+        matMahyaLight.emissiveIntensity = 0.25;
+      } else {
+        scene.background.set('#dce3e6');
+        scene.fog.color.set('#dce3e6');
+        sunLight.color.set('#fff2d6');
+        sunLight.intensity = 1.55 + Math.sin(rad) * 0.9;
+        hemiLight.color.set('#fffdf7');
+        hemiLight.groundColor.set('#6c6252');
+        hemiLight.intensity = 0.96;
+        matMinaretLantern.emissiveIntensity = 0.15;
+        matWindowGlow.emissiveIntensity = 0.0;
+        matTorchFlame.emissiveIntensity = 0.15;
+        matMahyaLight.emissiveIntensity = 0.0;
+      }
+
+      lightingButtons.forEach(btn => {
+        btn.classList.toggle('active', activePreset ? btn.dataset.lighting === activePreset : false);
+      });
+    }
+
+    lightingButtons.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mode = btn.dataset.lighting;
+        if (mode === 'morning') {
+          sunSlider.value = '52';
+          setLightingBySlider(52, 'morning');
+        } else if (mode === 'sunset') {
+          sunSlider.value = '148';
+          setLightingBySlider(148, 'sunset');
+        } else if (mode === 'night') {
+          sunSlider.value = '175';
+          setLightingBySlider(175, 'night');
+        }
+      });
+    });
+
+    sunSlider.addEventListener('input', (e) => {
+      e.stopPropagation();
+      setLightingBySlider(e.target.value, null);
+    });
+    setLightingBySlider(48, 'morning');
+
+    const labelsLayer = document.getElementById('labels-layer');
+    let showLabels = false;
+    const pinEls = landmarks.map(lm => {
+      const el = document.createElement('div');
+      el.className = 'pin-3d';
+      el.textContent = lm.name;
+      labelsLayer.appendChild(el);
+      return { el, pos: lm.pinPos.clone() };
+    });
+
+    const btnLabels = document.getElementById('btn-labels');
+    btnLabels.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showLabels = !showLabels;
+      btnLabels.classList.toggle('active', showLabels);
+      pinEls.forEach(p => p.el.classList.toggle('visible', showLabels));
+    });
+
+    let paused = false;
+    const btnPause = document.getElementById('btn-pause');
+    btnPause.addEventListener('click', (e) => {
+      e.stopPropagation();
+      paused = !paused;
+      btnPause.textContent = paused ? '▶' : '⏸';
+      btnPause.classList.toggle('active', paused);
+    });
+
+    const btnHud = document.getElementById('btn-hud');
+    const btnRestoreHud = document.getElementById('btn-restore-hud');
+    btnHud.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('top-bar').style.display = 'none';
+      document.getElementById('bottom-dock').style.display = 'none';
+      labelsLayer.style.display = 'none';
+      btnRestoreHud.style.display = 'block';
+    });
+    btnRestoreHud.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('top-bar').style.display = 'flex';
+      document.getElementById('bottom-dock').style.display = 'flex';
+      labelsLayer.style.display = 'block';
+      btnRestoreHud.style.display = 'none';
+    });
+
+    // =========================================================================
+    // 9. LOOP DE ANIMAÇÃO COM GUARDA CONTRA UNDEFINED / NAN / CURVAS
+    // =========================================================================
+    const clock = new THREE.Clock();
+    let simTime = 0;
+    let frames = 0;
+    let lastFpsTime = performance.now();
+    const fpsEl = document.getElementById('fps-display');
+    const _projVec = new THREE.Vector3();
+    const _tanVec = new THREE.Vector3();
+
+    function normalizeUnitParam(val, fallback = 0) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return fallback;
+      return THREE.MathUtils.clamp(n, 0, 1);
+    }
+
+    function safeSampleCurve(curve, uRaw, outPt, outTan) {
+      if (!curve || typeof curve.getPointAt !== 'function') return false;
+      const u = normalizeUnitParam(uRaw, 0);
+      curve.getPointAt(u, outPt);
+      if (!Number.isFinite(outPt.x) || !Number.isFinite(outPt.y) || !Number.isFinite(outPt.z)) {
+        return false;
+      }
+      if (outTan && typeof curve.getTangentAt === 'function') {
+        curve.getTangentAt(u, outTan);
+        if (!Number.isFinite(outTan.x) || !Number.isFinite(outTan.y) || !Number.isFinite(outTan.z)) {
+          outTan.set(0, 0, 1);
+        }
+      }
+      return true;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const rawDt = clock.getDelta();
+      const dt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.1) : 0.016;
+
+      if (!paused && dt > 0) {
+        simTime += dt;
+        waterTex.offset.x -= dt * 0.035;
+        waterTex.offset.y -= dt * 0.055;
+
+        vessels.forEach(v => {
+          if (!v || !v.mesh) return;
+          const span = (v.max ?? 120) - (v.min ?? -150);
+          if (!Number.isFinite(span) || Math.abs(span) < 0.001) return;
+          const speed = Number.isFinite(v.speed) ? v.speed : 5;
+          const phase = Number.isFinite(v.phase) ? v.phase : 0;
+          const bobAmp = Number.isFinite(v.bobAmp) ? v.bobAmp : 0.14;
+          const baseCoord = Number.isFinite(v.baseCoord) ? v.baseCoord : 0;
+
+          const coord = v.min + ((((simTime * speed + phase * 25) % span) + span) % span);
+          const bobY = 0.05 + Math.sin(simTime * 2.4 + phase) * bobAmp;
+
+          if (v.axis === 'x') {
+            v.mesh.position.set(coord, bobY, baseCoord);
+            v.mesh.rotation.y = speed >= 0 ? Math.PI / 2 : -Math.PI / 2;
+          } else {
+            v.mesh.position.set(baseCoord, bobY, coord);
+            v.mesh.rotation.y = speed >= 0 ? 0 : Math.PI;
+          }
+          v.mesh.rotation.z = Math.sin(simTime * 2.1 + phase) * 0.035;
+        });
+
+        ottomanFigures.forEach(wf => {
+          if (!wf || !wf.fig || !wf.fig.root || !wf.curve) return;
+          const dir = wf.dir === -1 ? -1 : 1;
+          const spd = Number.isFinite(wf.speed) ? wf.speed : 0.025;
+          let nextU = (Number.isFinite(wf.u) ? wf.u : 0) + dir * dt * spd;
+          if (nextU > 1) { nextU = 1; wf.dir = -1; }
+          if (nextU < 0) { nextU = 0; wf.dir = 1; }
+          wf.u = nextU;
+
+          if (!safeSampleCurve(wf.curve, wf.u, _projVec, _tanVec)) return;
+          wf.fig.root.position.set(_projVec.x, getTerrainY(_projVec.x, _projVec.z), _projVec.z);
+          const tx = _tanVec.x * wf.dir;
+          const tz = _tanVec.z * wf.dir;
+          if (Math.hypot(tx, tz) > 1e-5) {
+            wf.fig.root.rotation.y = Math.atan2(tx, tz);
+          }
+
+          const phase = Number.isFinite(wf.phase) ? wf.phase : 0;
+          const sw = Math.sin(simTime * 6.0 + phase) * 0.42;
+          if (wf.fig.leftHip) wf.fig.leftHip.rotation.x = sw;
+          if (wf.fig.rightHip) wf.fig.rightHip.rotation.x = -sw;
+          if (wf.fig.leftShoulder) wf.fig.leftShoulder.rotation.x = -sw * 0.7;
+          if (wf.fig.rightShoulder) wf.fig.rightShoulder.rotation.x = sw * 0.7;
+          if (wf.fig.pelvis) {
+            wf.fig.pelvis.position.y = 0.68 + Math.abs(Math.cos(simTime * 6.0 + phase)) * 0.03;
+          }
+        });
+
+        camelCaravan.forEach(cv => {
+          if (!cv || !cv.mesh || !caravanPath) return;
+          const spd = Number.isFinite(cv.speed) ? cv.speed : 0.03;
+          cv.u = (((Number.isFinite(cv.u) ? cv.u : 0) + dt * spd) % 1 + 1) % 1;
+
+          if (!safeSampleCurve(caravanPath, cv.u, _projVec, _tanVec)) return;
+          cv.mesh.position.set(_projVec.x, getTerrainY(_projVec.x, _projVec.z), _projVec.z);
+          if (Math.hypot(_tanVec.x, _tanVec.z) > 1e-5) {
+            cv.mesh.rotation.y = Math.atan2(_tanVec.x, _tanVec.z);
+          }
+
+          if (Array.isArray(cv.legs)) {
+            const lSw = Math.sin(simTime * 6.5 + cv.u * 24) * 0.26;
+            cv.legs.forEach((lg, idx) => {
+              if (lg) lg.rotation.x = idx % 2 === 0 ? lSw : -lSw;
+            });
+          }
+        });
+
+        wakeTrails.forEach(wt => {
+          if (!wt || !wt.wake || !wt.vessel || !wt.vessel.mesh) return;
+          const vObj = wt.vessel;
+          const vMesh = vObj.mesh;
+          const dirSign = (Number.isFinite(vObj.speed) ? vObj.speed : 1) >= 0 ? 1 : -1;
+          const zOff = Math.abs(Number.isFinite(wt.zOffset) ? wt.zOffset : 3.4);
+
+          wt.wake.rotation.y = vMesh.rotation.y;
+          if (vObj.axis === 'x') {
+            wt.wake.position.set(vMesh.position.x - dirSign * zOff, 0.04, vMesh.position.z);
+          } else {
+            wt.wake.position.set(vMesh.position.x, 0.04, vMesh.position.z - dirSign * zOff);
+          }
+        });
+
+        crossingBoats.forEach(cb => {
+          if (!cb || !cb.mesh || !cb.curve) return;
+          const dir = cb.dir === -1 ? -1 : 1;
+          const spd = Number.isFinite(cb.speed) ? cb.speed : 0.045;
+          let nextU = (Number.isFinite(cb.u) ? cb.u : 0) + dir * dt * spd;
+          if (nextU > 1) { nextU = 1; cb.dir = -1; }
+          if (nextU < 0) { nextU = 0; cb.dir = 1; }
+          cb.u = nextU;
+
+          if (!safeSampleCurve(cb.curve, cb.u, _projVec, _tanVec)) return;
+          const phase = Number.isFinite(cb.phase) ? cb.phase : 0;
+          cb.mesh.position.set(_projVec.x, 0.06 + Math.sin(simTime * 2.5 + phase) * 0.12, _projVec.z);
+
+          const tx = _tanVec.x * cb.dir;
+          const tz = _tanVec.z * cb.dir;
+          if (Math.hypot(tx, tz) > 1e-5) {
+            cb.mesh.rotation.y = Math.atan2(tx, tz);
+          }
+          cb.mesh.rotation.x = Math.sin(simTime * 2.2 + phase) * 0.04;
+          cb.mesh.rotation.z = Math.cos(simTime * 2.0 + phase) * 0.045;
+
+          if (cb.wake) {
+            cb.wake.position.set(_projVec.x - tx * 2.8, 0.04, _projVec.z - tz * 2.8);
+            cb.wake.rotation.y = cb.mesh.rotation.y;
+          }
+        });
+
+        triangularGalleys.forEach(tg => {
+          if (!tg || !tg.mesh || !bosphorusGalleyRoute) return;
+          const spd = Number.isFinite(tg.speed) ? tg.speed : 0.022;
+          tg.u = (((Number.isFinite(tg.u) ? tg.u : 0) + dt * spd) % 1 + 1) % 1;
+
+          if (!safeSampleCurve(bosphorusGalleyRoute, tg.u, _projVec, _tanVec)) return;
+          const phase = Number.isFinite(tg.phase) ? tg.phase : 0;
+          tg.mesh.position.set(_projVec.x, 0.08 + Math.sin(simTime * 2.0 + phase) * 0.16, _projVec.z);
+          if (Math.hypot(_tanVec.x, _tanVec.z) > 1e-5) {
+            tg.mesh.rotation.y = Math.atan2(_tanVec.x, _tanVec.z);
+          }
+          tg.mesh.rotation.z = Math.sin(simTime * 1.8 + phase) * 0.035;
+
+          if (tg.wake) {
+            tg.wake.position.set(_projVec.x - _tanVec.x * 7.2, 0.04, _projVec.z - _tanVec.z * 7.2);
+            tg.wake.rotation.y = tg.mesh.rotation.y;
+          }
+        });
+
+        anchoredBoats.forEach(ab => {
+          if (!ab || !ab.mesh) return;
+          const baseY = Number.isFinite(ab.baseY) ? ab.baseY : 0.06;
+          const phase = Number.isFinite(ab.phase) ? ab.phase : 0;
+          ab.mesh.position.y = baseY + Math.sin(simTime * 2.2 + phase) * 0.09;
+          ab.mesh.rotation.x = Math.sin(simTime * 1.9 + phase) * 0.035;
+          ab.mesh.rotation.z = Math.cos(simTime * 2.3 + phase) * 0.04;
+        });
+
+        for (let i = 0; i < seagulls.length; i++) {
+          const sg = seagulls[i];
+          if (!sg) continue;
+          sg.angle += dt * (Number.isFinite(sg.speed) ? sg.speed : 0.45);
+          const gx = sg.centerX + Math.cos(sg.angle) * sg.radius;
+          const gz = sg.centerZ + Math.sin(sg.angle) * sg.radius;
+          const gy = sg.alt + Math.sin(simTime * 1.8 + i) * 0.85;
+          dummy.position.set(gx, gy, gz);
+          dummy.rotation.set(0, -sg.angle, Math.sin(simTime * 8.5 + sg.flapPhase) * 0.36);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          gullInst.setMatrixAt(i, dummy.matrix);
+        }
+        gullInst.instanceMatrix.needsUpdate = true;
+
+        const selU = normalizeUnitParam(0.15 + 0.7 * (0.5 + 0.5 * Math.sin(simTime * 0.25)), 0.5);
+        if (safeSampleCurve(selamlikCurve, selU, _projVec, _tanVec)) {
+          sultanGroup.position.set(_projVec.x, getTerrainY(_projVec.x, _projVec.z), _projVec.z);
+          if (Math.hypot(_tanVec.x, _tanVec.z) > 1e-5) {
+            sultanGroup.rotation.y = Math.atan2(_tanVec.x, _tanVec.z);
+          }
+        }
+
+        selamlikEscort.forEach(esc => {
+          if (!esc || !esc.fig || !esc.fig.root) return;
+          const eu = normalizeUnitParam(selU + (Number.isFinite(esc.offsetU) ? esc.offsetU : 0), 0.5);
+          if (!safeSampleCurve(selamlikCurve, eu, _projVec, _tanVec)) return;
+          const perpX = -_tanVec.z;
+          const perpZ = _tanVec.x;
+          const lane = Number.isFinite(esc.laneOffset) ? esc.laneOffset : 0;
+          const ex = _projVec.x + perpX * lane;
+          const ez = _projVec.z + perpZ * lane;
+          esc.fig.root.position.set(ex, getTerrainY(ex, ez), ez);
+          if (Math.hypot(_tanVec.x, _tanVec.z) > 1e-5) {
+            esc.fig.root.rotation.y = Math.atan2(_tanVec.x, _tanVec.z);
+          }
+          const sw = Math.sin(simTime * 5.6 + (Number.isFinite(esc.phase) ? esc.phase : 0)) * 0.38;
+          if (esc.fig.leftHip) esc.fig.leftHip.rotation.x = sw;
+          if (esc.fig.rightHip) esc.fig.rightHip.rotation.x = -sw;
+          if (esc.fig.leftShoulder) esc.fig.leftShoulder.rotation.x = -sw * 0.65;
+          if (esc.fig.rightShoulder) esc.fig.rightShoulder.rotation.x = sw * 0.65;
+        });
+
+        bazaarMerchants.forEach(bm => {
+          if (!bm || !bm.fig || !bm.fig.root) return;
+          const phase = Number.isFinite(bm.phase) ? bm.phase : 0;
+          const mx = bm.baseX + Math.sin(simTime * 2.8 + phase) * 0.65;
+          bm.fig.root.position.set(mx, getTerrainY(mx, bm.baseZ), bm.baseZ);
+          if (bm.fig.leftShoulder) bm.fig.leftShoulder.rotation.x = Math.sin(simTime * 5.2 + phase) * 0.45;
+          if (bm.fig.rightShoulder) bm.fig.rightShoulder.rotation.x = -Math.sin(simTime * 5.2 + phase) * 0.45;
+        });
+
+        smokePuffs.forEach(sp => {
+          if (!sp || !sp.mesh || !sp.origin) return;
+          const spd = Number.isFinite(sp.speed) ? sp.speed : 0.16;
+          sp.u = (((Number.isFinite(sp.u) ? sp.u : 0) + dt * spd) % 1 + 1) % 1;
+          const phase = Number.isFinite(sp.driftPhase) ? sp.driftPhase : 0;
+          sp.mesh.position.set(
+            sp.origin.x + Math.sin(simTime * 1.4 + phase) * (0.6 + sp.u * 2.2),
+            sp.origin.y + sp.u * 7.5,
+            sp.origin.z + Math.cos(simTime * 1.1 + phase) * (0.5 + sp.u * 1.8)
+          );
+          sp.mesh.scale.setScalar(0.65 + sp.u * 1.25);
+        });
+
+        sipahiRiders.forEach(sr => {
+          if (!sr || !sr.group) return;
+          const span = 28;
+          const spd = Number.isFinite(sr.speed) ? sr.speed : 0.8;
+          const phase = Number.isFinite(sr.phase) ? sr.phase : 0;
+          const xPos = -14 + ((((simTime * spd * 10 + phase * 12) % span) + span) % span);
+          const rx = 42 + xPos * 0.7;
+          sr.group.position.set(rx, getTerrainY(rx, sr.laneZ), sr.laneZ);
+          sr.group.rotation.y = Math.PI / 2 + Math.sin(simTime * 3.0 + phase) * 0.14;
+          if (sr.rider && sr.rider.rightShoulder) {
+            sr.rider.rightShoulder.rotation.x = -0.5 + Math.sin(simTime * 6.0 + phase) * 0.35;
+          }
+        });
+
+        torches.forEach(tc => {
+          if (!tc || !tc.mesh) return;
+          tc.mesh.scale.y = 0.88 + Math.sin(simTime * 11.0 + (Number.isFinite(tc.phase) ? tc.phase : 0)) * 0.22;
+        });
+        if (kizBeacon) {
+          kizBeacon.scale.setScalar(0.85 + 0.45 * Math.abs(Math.sin(simTime * 3.4)));
+        }
+
+        extraWalkers.forEach(ew => {
+          if (!ew || !ew.actor || !ew.actor.root || !ew.curve) return;
+          const dir = ew.dir === -1 ? -1 : 1;
+          let nextU = ew.u + dir * dt * ew.speed;
+          if (nextU > 1) { nextU = 1; ew.dir = -1; }
+          if (nextU < 0) { nextU = 0; ew.dir = 1; }
+          ew.u = nextU;
+
+          if (!safeSampleCurve(ew.curve, ew.u, _projVec, _tanVec)) return;
+          const perpX = -_tanVec.z;
+          const perpZ = _tanVec.x;
+          const px = _projVec.x + perpX * ew.laneOffset;
+          const pz = _projVec.z + perpZ * ew.laneOffset;
+          const py = getTerrainY(px, pz);
+
+          ew.actor.root.position.set(px, py, pz);
+          const tx = _tanVec.x * ew.dir;
+          const tz = _tanVec.z * ew.dir;
+          if (Math.hypot(tx, tz) > 1e-5) {
+            ew.actor.root.rotation.y = Math.atan2(tx, tz);
+          }
+
+          const sw = Math.sin(simTime * 5.8 + ew.phase) * 0.38;
+          if (ew.actor.leftHip) ew.actor.leftHip.rotation.x = sw;
+          if (ew.actor.rightHip) ew.actor.rightHip.rotation.x = -sw;
+          if (ew.actor.leftShoulder) ew.actor.leftShoulder.rotation.x = -sw * 0.65;
+          if (ew.actor.rightShoulder) ew.actor.rightShoulder.rotation.x = sw * 0.65;
+          if (ew.actor.pelvis) {
+            const basePelvisY = ew.type === 'woman' ? 0.64 : 0.68;
+            ew.actor.pelvis.position.y = basePelvisY + Math.abs(Math.cos(simTime * 5.8 + ew.phase)) * 0.025;
+          }
+        });
+
+        animatedArtisans.forEach(aa => {
+          if (!aa || !aa.fig) return;
+          const workSw = Math.sin(simTime * 4.6 + aa.phase) * 0.48;
+          if (aa.fig.rightShoulder) aa.fig.rightShoulder.rotation.x = -0.65 + workSw;
+          if (aa.fig.leftShoulder) aa.fig.leftShoulder.rotation.x = -0.35 - workSw * 0.4;
+        });
+
+        chessPlayers.forEach(cp => {
+          if (!cp || !cp.fig) return;
+          const gesture = Math.sin(simTime * 2.4 + cp.phase) * 0.32;
+          if (cp.fig.rightShoulder) cp.fig.rightShoulder.rotation.x = -0.45 + gesture;
+          if (cp.fig.headGroup) cp.fig.headGroup.rotation.y = Math.sin(simTime * 1.5 + cp.phase) * 0.22;
+        });
+
+        domesticWeavers.forEach(dw => {
+          if (!dw || !dw.fig) return;
+          const shuttle = Math.sin(simTime * 4.2 + dw.phase) * 0.42;
+          if (dw.fig.leftShoulder) dw.fig.leftShoulder.rotation.x = -0.55 + shuttle;
+          if (dw.fig.rightShoulder) dw.fig.rightShoulder.rotation.x = -0.55 - shuttle;
+        });
+
+        puppetKaragoz.position.x = -0.45 + Math.sin(simTime * 4.8) * 0.22;
+        puppetKaragoz.rotation.z = Math.sin(simTime * 6.5) * 0.18;
+        puppetHacivat.position.x = 0.45 + Math.cos(simTime * 4.2) * 0.2;
+        puppetHacivat.rotation.z = -Math.sin(simTime * 5.8) * 0.16;
+
+        performers.forEach(pf => {
+          if (!pf || !pf.fig) return;
+          const playSw = Math.sin(simTime * 5.5 + pf.phase) * 0.44;
+          if (pf.fig.rightShoulder) pf.fig.rightShoulder.rotation.x = -0.6 + playSw;
+          if (pf.fig.leftShoulder) pf.fig.leftShoulder.rotation.x = -0.45 - playSw * 0.5;
+        });
+
+        spectators.forEach(sp => {
+          if (!sp || !sp.fig || !sp.fig.headGroup) return;
+          sp.fig.headGroup.rotation.z = Math.sin(simTime * 3.1 + sp.phase) * 0.08;
+        });
+      }
+
+      if (targetCamPos && targetLookAt) {
+        camera.position.lerp(targetCamPos, 0.055);
+        controls.target.lerp(targetLookAt, 0.065);
+        if (camera.position.distanceTo(targetCamPos) < 0.7 && controls.target.distanceTo(targetLookAt) < 0.7) {
+          targetCamPos = null;
+          targetLookAt = null;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      if (showLabels) {
+        const w = renderer.domElement.clientWidth;
+        const h = renderer.domElement.getBoundingClientRect().height;
+        pinEls.forEach(p => {
+          if (!p || !p.el || !p.pos) return;
+          _projVec.copy(p.pos).project(camera);
+          const visible = _projVec.z < 1 && Number.isFinite(_projVec.x) && Number.isFinite(_projVec.y);
+          p.el.style.display = visible ? 'block' : 'none';
+          if (visible) {
+            p.el.style.left = `${(_projVec.x * 0.5 + 0.5) * w}px`;
+            p.el.style.top = `${(-_projVec.y * 0.5 + 0.5) * h}px`;
+          }
+        });
+      }
+
+      frames++;
+      const now = performance.now();
+      if (now - lastFpsTime >= 650) {
+        if (fpsEl) fpsEl.textContent = String(Math.min(120, Math.round((frames * 1000) / (now - lastFpsTime))));
+        frames = 0;
+        lastFpsTime = now;
+      }
+    }
+
+    function handleResize() {
+      const w = Math.max(container.clientWidth || window.innerWidth, 320);
+      const h = Math.max(container.clientHeight || window.innerHeight, 240);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+
+    animate();
+  </script>
+</body>
+</html>

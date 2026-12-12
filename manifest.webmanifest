@@ -1,0 +1,17 @@
+{
+  "name": "Maquetes Vivas",
+  "short_name": "Maquetes",
+  "description": "Roma, Rio de Janeiro e Constantinopla em maquetes vivas 3D",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#18130f",
+  "theme_color": "#18130f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

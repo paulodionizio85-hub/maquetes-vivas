@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Maquetes Vivas</title>
+<meta name="theme-color" content="#18130f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Maquetes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{--bg:#18130f;--ouro:#f3d7a4;--borda:rgba(218,185,132,.4);--painel:rgba(30,23,18,.94);--suave:#c8b69e}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:#f4ece1;font-family:Inter,sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+button{font:inherit;color:inherit;cursor:pointer}
+#fab{position:fixed;z-index:20;right:max(8px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:12px;border:1px solid var(--borda);background:var(--painel);box-shadow:0 8px 20px rgba(0,0,0,.45);font-size:20px;opacity:.75}
+#sheet{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:12px;background:rgba(10,7,5,.55)}
+.painel{width:min(420px,100%);padding:14px;border:1px solid var(--borda);border-radius:14px;background:var(--painel);box-shadow:0 10px 28px rgba(0,0,0,.55)}
+h1{font:800 15px Cinzel,serif;letter-spacing:.1em;color:var(--ouro);margin-bottom:10px}
+#lista{list-style:none;padding:0;display:grid;gap:8px}
+#lista button{width:100%;text-align:left;display:grid;gap:2px;padding:10px 12px;border:1px solid var(--borda);border-left:4px solid var(--cor);border-radius:10px;background:rgba(255,255,255,.04)}
+#lista b{font:700 14px Cinzel,serif;letter-spacing:.06em;color:var(--ouro)}
+#lista span{font-size:11.5px;color:var(--suave)}
+#lista .atual{background:rgba(243,215,164,.14);border-color:var(--ouro)}
+label{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12px;color:var(--suave)}
+#veil{position:fixed;inset:0;z-index:40;display:grid;place-items:center;text-align:center;padding:24px;opacity:0;pointer-events:none;transition:opacity .5s ease;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--cor,#c98d5b) 28%,#18130f),#18130f 70%)}
+#veil.on{opacity:1;pointer-events:auto}
+#veil h2{font:800 clamp(20px,6vw,30px) Cinzel,serif;letter-spacing:.1em;color:var(--ouro)}
+#veil p{margin-top:8px;font-size:12px;color:var(--suave)}
+@media (prefers-reduced-motion:reduce){#veil{transition:none}}
+</style>
+</head>
+<body>
+<button id="fab" type="button" aria-label="Trocar de cidade">🏛</button>
+<div id="sheet" hidden>
+  <div class="painel">
+    <h1>Maquetes vivas</h1>
+    <ul id="lista"></ul>
+    <label><input type="checkbox" id="wl"> Manter a tela ligada</label>
+  </div>
+</div>
+<div id="veil" class="on"><div><h2 id="vn">Maquetes Vivas</h2><p id="vs">Carregando…</p></div></div>
+<script>
+const CIDADES=[
+  {nome:'Roma Aeterna',sub:'Maquete viva imperial',src:'roma.html',cor:'#c98d5b'},
+  {nome:'Urbs Fluminensis',sub:'Rio de Janeiro imperial, 1880',src:'rio.html',cor:'#5f9f7a'},
+  {nome:'Constantinopla Otomana',sub:'Era de Solimão, c. 1560',src:'constantinopla.html',cor:'#5d8fb3'}
+];
+const $=s=>document.querySelector(s), esp=ms=>new Promise(r=>setTimeout(r,ms));
+const ler=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const guardar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let atual=-1, ocupado=false, frame=null, trava=null;
+
+// Considera a maquete pronta quando o canvas 3D existe (e deixa alguns quadros rodarem)
+function pronto(f){
+  return new Promise(res=>{
+    const t0=Date.now();
+    (function p(){
+      let ok=false;
+      try{ok=!!f.contentDocument.querySelector('#canvas-container canvas')}catch(e){}
+      if(ok)return esp(900).then(res);
+      if(Date.now()-t0>15000)return res();
+      setTimeout(p,150);
+    })();
+  });
+}
+
+async function ir(i){
+  $('#sheet').hidden=true;
+  if(ocupado||i===atual)return;
+  ocupado=true;
+  const c=CIDADES[i];
+  $('#vn').textContent=c.nome; $('#vs').textContent=c.sub;
+  $('#veil').style.setProperty('--cor',c.cor);
+  $('#veil').classList.add('on');
+  await esp(520);
+  if(frame){frame.src='about:blank';frame.remove();} // libera a GPU da cidade anterior
+  frame=document.createElement('iframe');
+  frame.title=c.nome; frame.src=c.src;
+  document.body.prepend(frame);
+  await pronto(frame);
+  atual=i; guardar('cidade',i);
+  document.querySelectorAll('#lista button').forEach((b,k)=>b.classList.toggle('atual',k===i));
+  $('#veil').classList.remove('on');
+  ocupado=false;
+}
+
+CIDADES.forEach((c,i)=>{
+  const li=document.createElement('li');
+  li.innerHTML=`<button type="button" style="--cor:${c.cor}"><b>${c.nome}</b><span>${c.sub}</span></button>`;
+  li.firstChild.onclick=()=>ir(i);
+  $('#lista').append(li);
+});
+$('#fab').onclick=()=>{$('#sheet').hidden=false};
+$('#sheet').onclick=e=>{if(e.target.id==='sheet')$('#sheet').hidden=true};
+
+// Tela sempre ligada enquanto o app está visível
+$('#wl').checked=ler('telaligada')!=='0';
+async function travar(){
+  try{
+    if(trava){await trava.release();trava=null;}
+    if($('#wl').checked&&'wakeLock' in navigator&&document.visibilityState==='visible')trava=await navigator.wakeLock.request('screen');
+  }catch(e){}
+}
+$('#wl').onchange=()=>{guardar('telaligada',$('#wl').checked?1:0);travar();};
+document.addEventListener('visibilitychange',travar);
+travar();
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const salva=Number(ler('cidade'));
+ir(salva>=0&&salva<CIDADES.length?salva:0);
+</script>
+</body>
+</html>
